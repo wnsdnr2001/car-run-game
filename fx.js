@@ -32,24 +32,38 @@ class Points {
   }
 }
 
-// 무지개 잔상: 차가 지나간 자리를 일곱 빛깔 띠로 잇는다. 부스터가 끝나면 꼬리부터 사라진다
+// 무지개 잔상: 차가 지나간 자리를 잇는 빛의 띠. 색이 부드럽게 섞이고, 살짝 비치고, 물결치며, 빛줄기와 반짝이가 뒤로 흐른다.
+// 부스터가 끝나면 꼬리부터 사라진다
+const BOW = ['#ff3b5c', '#ff9a3c', '#ffe94a', '#4cf07a', '#3fc8ff', '#6a6cff', '#d05cff'];
 class Trail {
-  constructor(scene, n = 44) {
-    this.n = n; this.pts = []; this.pos = new Float32Array(n * 6);
-    const uv = new Float32Array(n * 4), idx = [], cv = document.createElement('canvas'); cv.width = 70; cv.height = 64;
-    for (let i = 0; i < n; i++) { uv.set([0, i / (n - 1), 1, i / (n - 1)], i * 4); if (i < n - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
-    const x = cv.getContext('2d'); ['#ff2d2d', '#ff922b', '#ffe03d', '#3ddc5a', '#339af0', '#4c4fd8', '#b24dff'].forEach((c, i) => { x.fillStyle = c; x.fillRect(i * 10, 0, 10, 64); });
-    const fade = x.createLinearGradient(0, 0, 0, 64); fade.addColorStop(0, 'rgba(0,0,0,1)'); fade.addColorStop(.75, 'rgba(0,0,0,.15)'); fade.addColorStop(1, 'rgba(0,0,0,0)'); x.globalCompositeOperation = 'destination-out'; x.fillStyle = fade; x.fillRect(0, 0, 70, 64);
-    const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
-    const geo = this.geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.setDrawRange(0, 0);
-    this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; scene.add(this.mesh);
+  constructor(scene, n = 60) {
+    this.n = n; this.pts = []; this.t = 0; this.pos = new Float32Array(n * 6); this.uv = new Float32Array(n * 4); this.col = new Float32Array(n * 8);
+    const idx = []; for (let i = 0; i < n - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    const canvas = (w, h, draw) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const x = cv.getContext('2d'); draw(x, w, h); const m = new THREE.CanvasTexture(cv); m.colorSpace = THREE.SRGBColorSpace; m.wrapT = THREE.RepeatWrapping; return m; };
+    const bow = (x, w, h) => { const g = x.createLinearGradient(0, 0, w, 0); BOW.forEach((c, i) => g.addColorStop(.06 + i / 6 * .88, c)); x.fillStyle = g; x.fillRect(0, 0, w, h); };
+    const soft = (x, w, h, edge) => { const g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(edge, '#000'); g.addColorStop(1 - edge, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.globalCompositeOperation = 'destination-in'; x.fillStyle = g; x.fillRect(0, 0, w, h); };
+    const base = canvas(256, 4, (x, w, h) => { bow(x, w, h); soft(x, w, h, .16); }); // 색 띠: 가장자리가 부드럽게 사라진다
+    const shine = this.shine = canvas(256, 512, (x, w, h) => { // 뒤로 흐르는 빛줄기와 별: 빛을 더하는 층
+      bow(x, w, h); x.fillStyle = 'rgba(0,0,0,.72)'; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 46; i++) { const sx = Math.random() * w, sy = Math.random() * h, len = 60 + Math.random() * 200, g = x.createLinearGradient(0, sy, 0, sy + len); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, `rgba(255,255,255,${.35 + Math.random() * .5})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; for (const o of [0, -h]) x.fillRect(sx, sy + o, 1.5 + Math.random() * 3, len); }
+      for (let i = 0; i < 70; i++) { const sx = Math.random() * w, sy = Math.random() * h, r = 2 + Math.random() * 5, g = x.createRadialGradient(sx, sy, 0, sx, sy, r); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(sx - r, sy - r, r * 2, r * 2); }
+      x.globalCompositeOperation = 'source-over'; soft(x, w, h, .1);
+    });
+    const geo = this.geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(this.uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(this.col, 4)); geo.setIndex(idx); geo.setDrawRange(0, 0);
+    const mat = o => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, vertexColors: true, ...o });
+    this.meshes = [mat({ map: base, opacity: .85 }), mat({ map: shine, blending: THREE.AdditiveBlending, opacity: .95 })].map((m, i) => { const mesh = new THREE.Mesh(geo, m); mesh.frustumCulled = false; mesh.renderOrder = 2 + i; scene.add(mesh); return mesh; });
   }
   update(dt, on, x, z, w) { // (x, z): 차 꽁무니, w: 띠의 폭
-    const p = this.pts, last = p[1];
+    const p = this.pts, last = p[1]; this.t += dt; this.shine.offset.y = this.t * 1.6;
     if (on) { if (!last || Math.hypot(x - last.x, z - last.z) > .7) p.splice(1, 0, { x, z, w }); p[0] = { x, z, w }; if (p.length > this.n) p.pop(); }
     else if (p.length) { this.gone = (this.gone || 0) + dt * 70; while (this.gone >= 1 && p.length) { p.pop(); this.gone--; } }
-    for (let i = 0; i < p.length; i++) { const q = p[i], h = .3 + Math.sin(i * .5) * .04; this.pos.set([q.x - q.w / 2, h, q.z, q.x + q.w / 2, h, q.z], i * 6); }
-    this.geo.attributes.position.needsUpdate = true; this.geo.setDrawRange(0, Math.max(0, p.length - 1) * 6);
+    const len = Math.max(2, p.length), pulse = .88 + Math.sin(this.t * 14) * .12;
+    for (let i = 0; i < p.length; i++) {
+      const q = p[i], k = i / (len - 1), wave = Math.sin(i * .42 - this.t * 9), half = q.w / 2 * (1 + k * .9) * (1 + wave * .05 * Math.min(1, i / 3)); // 뒤로 갈수록 넓게 퍼지며 물결친다
+      const h = .22 + Math.min(1, i / 4) * (.16 + wave * .1), a = Math.min(1, i / 1.5 + .35) * (1 - k) ** 1.1 * pulse; // 뒤로 갈수록 옅어진다
+      this.pos.set([q.x - half, h, q.z, q.x + half, h, q.z], i * 6); this.uv.set([0, i * .07, 1, i * .07], i * 4); this.col.set([1, 1, 1, a, 1, 1, 1, a], i * 8);
+    }
+    for (const k of ['position', 'uv', 'color']) this.geo.attributes[k].needsUpdate = true; this.geo.setDrawRange(0, Math.max(0, p.length - 1) * 6);
   }
   clear() { this.pts.length = 0; this.geo.setDrawRange(0, 0); }
 }

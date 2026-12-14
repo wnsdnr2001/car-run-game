@@ -23,14 +23,16 @@
   #trophy { pointer-events: auto; touch-action: none; }
   .brand { position: absolute; left: 0; right: 0; top: 124px; text-align: center; font-size: min(38px, 9.6vw); letter-spacing: 3px; text-shadow: 0 3px 10px #000; }
   #carname { position: absolute; left: 0; right: 0; top: 172px; text-align: center; font-size: 18px; opacity: .92; text-shadow: 0 2px 6px #000; }
-  #lock { position: absolute; left: 50%; top: 56.5%; font-size: 46px; transform: translate(-50%, -50%); filter: drop-shadow(0 4px 10px #000); }
-  .arrow { position: absolute; top: calc(56.5% - 37px); width: 74px; height: 74px; border-radius: 50%; background: rgba(255,255,255,.94); color: #1c2541; font-size: 32px !important; box-shadow: 0 5px 0 rgba(0,0,0,.3); }
+  #lock { position: absolute; left: 50%; top: 45%; font-size: 46px; transform: translate(-50%, -50%); filter: drop-shadow(0 4px 10px #000); }
+  .arrow { position: absolute; top: calc(45% - 37px); width: 74px; height: 74px; border-radius: 50%; background: rgba(255,255,255,.94); color: #1c2541; font-size: 32px !important; box-shadow: 0 5px 0 rgba(0,0,0,.3); }
   .arrow:active { transform: translateY(4px); box-shadow: none; }
   #bottom { position: absolute; left: 14px; right: 14px; bottom: max(22px, env(safe-area-inset-bottom)); }
-  #dots { text-align: center; margin-bottom: 14px; line-height: 0; } #dots i { display: inline-block; width: 12px; height: 12px; margin: 0 4px; border-radius: 50%; background: #495057; } #dots .own { background: #dee2e6; } #dots .can { background: #ffd43b; } #dots .on { outline: 3px solid #fff; outline-offset: 2px; }
-  #ups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
-  .up { height: 128px; border-radius: 22px; background: #f1f3f5; color: #1c2541; text-align: center; font-size: 17px !important; box-shadow: 0 6px 0 #adb5bd; padding: 4px 0; }
-  .up b { display: block; font-size: 38px; line-height: 46px; } .up .lv { display: block; letter-spacing: 1px; color: #f08c00; font-size: 14px; } .up .price { display: inline-block; background: #ced4da; border-radius: 99px; padding: 1px 12px; margin-top: 2px; }
+  #dots { text-align: center; margin-bottom: 10px; line-height: 0; } #dots i { display: inline-block; width: 10px; height: 10px; margin: 0 3px; border-radius: 50%; background: #495057; } #dots .own { background: #dee2e6; } #dots .can { background: #ffd43b; } #dots .on { outline: 3px solid #fff; outline-offset: 2px; }
+  #ups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .cols { display: flex; align-items: center; justify-content: center; gap: 4px; margin-bottom: 8px; } .cols b { font-size: 24px; width: 32px; text-align: center; }
+  .cols button { width: 32px; height: 32px; border-radius: 50%; border: 2px solid rgba(255,255,255,.75) !important; padding: 0; } .cols .on { outline: 4px solid #ffd43b; outline-offset: 1px; transform: scale(1.12); }
+  .up { height: 100px; border-radius: 22px; background: #f1f3f5; color: #1c2541; text-align: center; font-size: 17px !important; box-shadow: 0 6px 0 #adb5bd; padding: 4px 0; }
+  .up b { display: block; font-size: 30px; line-height: 34px; } .up .lv { display: block; letter-spacing: 1px; color: #f08c00; font-size: 14px; } .up .price { display: inline-block; background: #ced4da; border-radius: 99px; padding: 1px 12px; margin-top: 2px; }
   .up.can { animation: glow 1s ease-in-out infinite alternate; } .up.can .price { background: #ffd43b; } .up:active { transform: translateY(5px); }
   .up.got b { animation: got .6s; } @keyframes got { 40% { transform: scale(1.7) rotate(16deg); } }
   @keyframes glow { from { box-shadow: 0 6px 0 #e8a800, 0 0 0 3px #ffd43b; } to { box-shadow: 0 6px 0 #e8a800, 0 0 0 5px #ffd43b, 0 0 26px 8px rgba(255,212,59,.85); } }
@@ -50,6 +52,8 @@
   .bang { position: absolute; transform: translate(-50%, -50%); font-size: 76px; line-height: 1; color: #ffe066; -webkit-text-stroke: 4px #e03131; paint-order: stroke fill; animation: bang .85s both; white-space: nowrap; } .bang small { display: block; text-align: center; font-size: 34px; -webkit-text-stroke: 0; color: #fff; text-shadow: 0 2px 0 #000, 0 0 8px #000; } .bang.big { font-size: 150px; -webkit-text-stroke-width: 8px; animation-duration: 1.7s; }
   @keyframes bang { 0% { scale: .3; rotate: -24deg; opacity: 0; } 18% { scale: 1.25; rotate: -8deg; opacity: 1; } 32% { scale: 1; } 70% { opacity: 1; translate: 0 -16px; } 100% { translate: 0 -70px; opacity: 0; } }
   #newname { position: absolute; left: 0; right: 0; top: 21%; text-align: center; font-size: min(44px, 11vw); letter-spacing: 2px; opacity: 0; text-shadow: 0 3px 0 #7048e8, 0 0 18px #000; } #newname small { display: block; font-size: 24px; } #newname.go { animation: name 1.9s both; } @keyframes name { 0% { transform: scale(.3); opacity: 0; } 12% { transform: scale(1.15); opacity: 1; } 20% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+  .zoom { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-size: min(64px, 15vw); font-style: italic; color: #fff; -webkit-text-stroke: 3px #7048e8; paint-order: stroke fill; text-shadow: 0 0 18px #ff8af0; animation: zoom 1.2s both; } @keyframes zoom { 0% { transform: translateX(-70%) skewX(-18deg) scale(.6); opacity: 0; } 20% { transform: translateX(0) skewX(-12deg) scale(1.15); opacity: 1; } 70% { opacity: 1; } 100% { transform: translateX(60%) skewX(-12deg); opacity: 0; } }
+  #flash.go.rainbow { background: linear-gradient(90deg, #ff2d2d, #ff922b, #ffe03d, #3ddc5a, #339af0, #b24dff); animation-name: flash2; } @keyframes flash2 { 0% { opacity: .55; } 100% { opacity: 0; } }
   #flash { position: absolute; inset: 0; background: #fff; opacity: 0; } #flash.go { background: #fff; box-shadow: none; animation: flash .5s both; } @keyframes flash { 0% { opacity: .95; } 100% { opacity: 0; } }
 
   /* 결과 */
@@ -72,6 +76,7 @@
   <button class="arrow" id="prev" style="left:12px" aria-label="이전 차">◀</button><button class="arrow" id="next" style="right:12px" aria-label="다음 차">▶</button>
   <div id="bottom">
     <div id="dots"></div>
+    <div class="cols" id="paint"></div><div class="cols" id="wheel"></div>
     <div id="ups"><button class="up" id="engine"></button><button class="up" id="tire"></button><button class="up" id="bumper"></button></div>
     <button id="go"></button>
   </div>

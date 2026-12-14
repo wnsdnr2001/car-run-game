@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { canvasTex } from './world.js';
+import { COLORS } from './rules.js';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), cache = new Map();
-const COLORS = [0xd00f1e, 0x1668c7, 0xf5f6f8, 0x15181c, 0xf2a900, 0x1f8f4a, 0x9aa3ab, 0x7a1fa2];
 const shade = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(128, 128, (x, w) => { const g = x.createRadialGradient(64, 64, 18, 64, 64, 64); g.addColorStop(0, 'rgba(0,0,0,.75)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w); }) });
 
 const square = new THREE.PlaneGeometry(1, 1), unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -28,16 +28,25 @@ const load = (file, lo) => {
 };
 export const preload = load;
 
-// 새 자동차 한 대: { root, body, wheels, size }. recolor 면 도색을 아무 색으로
-export async function makeCar(file, { lo = false, recolor = false } = {}) {
-  const root = (await load(file, lo)).clone(true), wheels = [];
+// 색 칠하기. paint: 차체 색, rim: 휠 색. undefined 면 원래 색으로 돌아간다
+const rimMats = new Map(), rimMat = c => rimMats.get(c) || rimMats.set(c, new THREE.MeshStandardMaterial({ name: 'rim', color: c, metalness: 0.55, roughness: 0.3 })).get(c);
+export function tint(car, paint, rim) {
+  for (const [o, m] of car.paints) { o.material = paint === undefined ? m : m.clone(); if (paint !== undefined) o.material.color.set(paint); }
+  for (const [o, m] of car.rims) o.material = rim === undefined ? m : rimMat(rim);
+}
+// 새 자동차 한 대: { root, body, wheels, size }. recolor 면 도색을 아무 색으로, paint·rim 이면 그 색으로
+export async function makeCar(file, { lo = false, recolor = false, paint, rim } = {}) {
+  const root = (await load(file, lo)).clone(true), wheels = [], paints = [], rims = [];
   const size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
   root.traverse(o => {
     if (/^wheel_..$/.test(o.name)) wheels.push(o);
-    if (recolor && o.isMesh && o.material.name === 'paint' && !o.material.map) { o.material = o.material.clone(); o.material.color.set(COLORS[Math.floor(Math.random() * COLORS.length)]); }
+    if (o.isMesh && o.material.name === 'paint') paints.push([o, o.material]);
+    if (o.isMesh && o.material.name === 'rim') rims.push([o, o.material]);
   });
   const car = new THREE.Group(), under = new THREE.Mesh(square, shade);
   under.scale.set(size.x * 1.25, size.z * 1.12, 1); under.rotation.x = -Math.PI / 2; under.position.y = 0.025; car.add(root, under);
   if (!lo) { const s = (await load(file, true)).clone(true); s.traverse(o => { if (o.isMesh) o.material = unseen; }); root.add(s); }
-  return { file, root: car, body: root, under, wheels, size };
+  const out = { file, root: car, body: root, under, wheels, size, paints, rims };
+  tint(out, paint ?? (recolor ? COLORS[Math.floor(Math.random() * COLORS.length)] : undefined), rim);
+  return out;
 }

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { canvasTex } from './world.js';
-import { makeCar } from './cars.js';
+import { makeCar, tint } from './cars.js';
 
 export function buildGarage(renderer) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100), std = (color, o) => new THREE.MeshStandardMaterial({ color, ...o });
@@ -19,17 +19,17 @@ export function buildGarage(renderer) {
   add(new THREE.PlaneGeometry(44, 14), std(0x202a44, { roughness: 0.85 }), 0, 6, -9);
   for (const [x, c] of [[-5.4, 0x4dabf7], [-2.7, 0xffd43b], [0, 0xff6b6b], [2.7, 0xffd43b], [5.4, 0x4dabf7]]) add(new THREE.BoxGeometry(0.14, 7.5, 0.1), new THREE.MeshBasicMaterial({ color: c, fog: false }), x, 4.4, -8.9); // 벽의 빛줄
 
-  let car = null, want = '', hop = 0, angle = 0.65;
-  async function show(file) { // 가벼운 모델을 먼저, 자세한 모델이 오면 바꾼다
-    want = file; let swapped = false;
-    const put = c => { if (want !== file) return; if (car) scene.remove(car.root); car = c; car.root.rotation.y = angle; scene.add(car.root); if (!swapped) { hop = 1; swapped = true; } };
+  let car = null, want = '', hop = 0, angle = 0.65, look = [];
+  async function show(file, paint, rim) { // 가벼운 모델을 먼저, 자세한 모델이 오면 바꾼다
+    want = file; look = [paint, rim]; let swapped = false;
+    const put = c => { if (want !== file) return; if (car) scene.remove(car.root); car = c; tint(c, ...look); car.root.rotation.y = angle; scene.add(car.root); if (!swapped) { hop = 1; swapped = true; } };
     const best = makeCar(file), quick = makeCar(file, { lo: true });
     let done = false; quick.then(c => { if (!done) put(c); }).catch(() => {});
     const c = await best; done = true; put(c);
   }
   return {
-    scene, camera, show, hop() { hop = 1; },
-    resize(w, h) { const a = w / h; camera.aspect = a; camera.fov = a < 0.75 ? 40 : 34; const d = Math.max(1, 0.5 / a); camera.position.set(0, 2.7 * d, 13.6 * d); camera.lookAt(0, -0.25, 0); camera.updateProjectionMatrix(); },
+    scene, camera, show, hop() { hop = 1; }, paint(p, r) { look = [p, r]; if (car) tint(car, p, r); },
+    resize(w, h) { const a = w / h; camera.aspect = a; camera.fov = a < 0.75 ? 40 : 34; const d = Math.max(1, 0.5 / a); camera.position.set(0, 2.7 * d, 13.6 * d); camera.lookAt(0, -0.7, 0); camera.updateProjectionMatrix(); }, // 아래쪽 단추들 위로 차가 보이게
     update(dt) { angle += dt * 0.5; hop = Math.max(0, hop - dt * 2.4); if (car) { car.root.rotation.y = angle; car.root.position.y = Math.abs(Math.sin(hop * Math.PI)) * 0.5; } },
   };
 }

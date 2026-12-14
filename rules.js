@@ -3,24 +3,28 @@
 export const KMH = { n: 100, f: 140, s: 180 }; // 보통, 빠름, 슈퍼카
 export const CLASS_NAME = { n: '🚗 보통', f: '🏎️ 빠름', s: '🚀 슈퍼카' };
 
-// 23대 전체 표. model 이 있는 차만 게임에 나온다.
+// 전체 표. model 이 있는 차만 게임에 나온다.
 export const CARS = [
-  { file: 'hyundai', brand: 'HYUNDAI', name: '현대 아이오닉 5', cls: 'n', price: 0 },
+  { file: 'hyundai', brand: 'HYUNDAI', name: '현대 코나', cls: 'n', price: 0, model: true },
   { file: 'kia', brand: 'KIA', name: '기아 EV6', cls: 'n', price: 50 },
   { file: 'volkswagen', brand: 'VOLKSWAGEN', name: '폭스바겐 ID. 버즈', cls: 'n', price: 100 },
   { file: 'toyota', brand: 'TOYOTA', name: '토요타 GR 수프라', cls: 'f', price: 150, model: true },
   { file: 'jeep', brand: 'JEEP', name: '지프 랭글러', cls: 'n', price: 250, model: true },
   { file: 'ford', brand: 'FORD', name: '포드 머스탱', cls: 'f', price: 350, model: true },
+  { file: 'turbo', brand: 'PORSCHE', name: '포르쉐 930 터보', cls: 'f', price: 400, model: true },
   { file: 'byd', brand: 'BYD', name: 'BYD 씰', cls: 'n', price: 450 },
-  { file: 'volvo', brand: 'VOLVO', name: '볼보 XC90', cls: 'n', price: 550 },
-  { file: 'bmw', brand: 'BMW', name: 'BMW i8', cls: 'f', price: 650 },
+  { file: 'volvo', brand: 'VOLVO', name: '볼보 S90', cls: 'n', price: 550, model: true },
+  { file: 'bmw', brand: 'BMW', name: 'BMW i8', cls: 'f', price: 650, model: true },
   { file: 'tesla', brand: 'TESLA', name: '테슬라 사이버트럭', cls: 'n', price: 750, model: true },
-  { file: 'chevrolet', brand: 'CHEVROLET', name: '쉐보레 콜벳', cls: 'f', price: 850 },
-  { file: 'genesis', brand: 'GENESIS', name: '제네시스 GV80', cls: 'n', price: 950 },
+  { file: 'chevrolet', brand: 'CHEVROLET', name: '쉐보레 콜벳', cls: 'f', price: 850, model: true },
+  { file: 'amg', brand: 'MERCEDES-AMG', name: '벤츠 AMG GT', cls: 'f', price: 900, model: true },
+  { file: 'genesis', brand: 'GENESIS', name: '제네시스 G70', cls: 'n', price: 950, model: true },
   { file: 'lamborghini', brand: 'LAMBORGHINI', name: '람보르기니 베네노', cls: 's', price: 1050, model: true },
+  { file: 'roadster', brand: 'TESLA', name: '테슬라 로드스터', cls: 's', price: 1100, model: true },
   { file: 'lincoln', brand: 'LINCOLN', name: '링컨 내비게이터', cls: 'n', price: 1150 },
   { file: 'audi', brand: 'AUDI', name: '아우디 R8', cls: 'f', price: 1250, model: true },
-  { file: 'mercedes', brand: 'MERCEDES-BENZ', name: '벤츠 G클래스', cls: 'n', price: 1350 },
+  { file: 'mercedes', brand: 'MERCEDES-BENZ', name: '벤츠 G클래스', cls: 'n', price: 1350, model: true },
+  { file: 'aventador', brand: 'LAMBORGHINI', name: '람보르기니 아벤타도르', cls: 's', price: 1400, model: true },
   { file: 'porsche', brand: 'PORSCHE', name: '포르쉐 911', cls: 'f', price: 1450, model: true },
   { file: 'lexus', brand: 'LEXUS', name: '렉서스 LFA', cls: 'f', price: 1500 },
   { file: 'ferrari', brand: 'FERRARI', name: '페라리 SF90', cls: 's', price: 1550 },
@@ -29,8 +33,9 @@ export const CARS = [
   { file: 'mclaren', brand: 'McLAREN', name: '맥라렌 720S', cls: 's', price: 1700 },
   { file: 'bugatti', brand: 'BUGATTI', name: '부가티 시론', cls: 's', price: 1800 },
 ];
-// 처음부터 있는 차. 아이오닉 5 모델이 들어오면 'hyundai' 로 바꾼다(지프는 250 으로 돌아간다).
-export const FIRST = 'jeep';
+export const FIRST = 'hyundai'; // 처음부터 있는 차
+// 차체와 휠에 칠할 수 있는 색(모든 차 공통): 검정, 흰색, 노랑, 회색, 빨강, 남색, 파랑, 초록, 주황
+export const COLORS = [0x15181c, 0xf5f6f8, 0xffc800, 0x8a9199, 0xd00f1e, 0x14245c, 0x1668c7, 0x1f8f4a, 0xff7a00];
 export const LIST = CARS.filter(c => c.model).map(c => c.file === FIRST ? { ...c, price: 0 } : c).sort((a, b) => a.price - b.price);
 export const carOf = file => LIST.find(c => c.file === file);
 
@@ -44,7 +49,7 @@ export const upgradePrice = (kind, level) => UPGRADES[kind].price[level]; // 다
 export const RUN = {
   time: 40, speedUp: 2, rowGap: 1.6, firstRow: 2.6, lastRow: 37.6, boxAt: [8, 20, 32],
   traffic: 0.4, // 다른 차는 내 최고 속도의 40% 로 달린다
-  hitSpeed: 0.4, boost: 1.3, boostTime: 3,
+  hitSpeed: 0.4, boost: 1.45, boostTime: 5, // 부스터 중에는 차를 들이받아도 느려지지 않는다
   rows: [['car', 0.40], ['coins', 0.25], ['props', 0.20], ['pad', 0.10], ['empty', 0.05]],
 };
 export const topSpeed = (cls, engine) => (KMH[cls] + 20 * engine) / 3.6; // m/s
@@ -72,7 +77,7 @@ export function pickTransforms(current, owned, n = 3, rnd = Math.random) {
   return out;
 }
 
-export const newSave = () => ({ money: 0, owned: [FIRST], selected: FIRST, engine: 0, tire: 0, bumper: 0, best: 0, sound: true });
+export const newSave = () => ({ money: 0, owned: [FIRST], selected: FIRST, engine: 0, tire: 0, bumper: 0, best: 0, sound: true, paint: {}, wheel: {} }); // paint·wheel: 차 파일 → COLORS 번호
 // 저장 값이 깨져 있어도 안전한 값으로 시작한다
 export function cleanSave(text) {
   let s = null;
@@ -83,6 +88,7 @@ export function cleanSave(text) {
   if (Array.isArray(s.owned)) d.owned = [...new Set([FIRST, ...s.owned.filter(f => CARS.some(c => c.file === f))])];
   if (d.owned.includes(s.selected) && carOf(s.selected)) d.selected = s.selected;
   for (const k of ['engine', 'tire', 'bumper']) d[k] = int(s[k], 5);
+  for (const k of ['paint', 'wheel']) for (const [f, i] of Object.entries(s[k] && typeof s[k] === 'object' ? s[k] : {})) if (carOf(f) && Number.isInteger(i) && i >= 0 && i < COLORS.length) d[k][f] = i;
   d.money = int(s.money, 1e9); d.best = int(s.best, 1e6); d.sound = s.sound !== false;
   return d;
 }

@@ -7,7 +7,7 @@ const FILES = ['./', 'index.html', 'main.js', 'rules.js', 'world.js', 'garage.js
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'credits.html',
   'lib/three.module.js', 'lib/three.core.js', 'lib/rapier.mjs', 'lib/addons/loaders/GLTFLoader.js', 'lib/addons/utils/BufferGeometryUtils.js',
   'lib/addons/utils/SkeletonUtils.js', 'lib/addons/libs/meshopt_decoder.module.js', 'lib/addons/environments/RoomEnvironment.js',
-  'models/jeep.glb', 'models/jeep.lo.glb', 'voice/roll3.mp3', 'voice/roll2.mp3', 'voice/roll1.mp3', 'voice/car_jeep.mp3'];
+  'models/hyundai.glb', 'models/hyundai.lo.glb', 'voice/roll3.mp3', 'voice/roll2.mp3', 'voice/roll1.mp3', 'voice/car_hyundai.mp3'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));

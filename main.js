@@ -1,6 +1,6 @@
 // 화면 전체를 잇는다: 차고 ↔ 한 판 ↔ 결과, 저장, 화질 자동 조절
 import * as THREE from 'three';
-import { LIST, CARS, CLASS_NAME, UPGRADES, RUN, carOf, upgradePrice, payout, pickTransforms, cleanSave, newSave, buyCar, buyUpgrade } from './rules.js';
+import { LIST, CARS, COLORS, CLASS_NAME, UPGRADES, RUN, carOf, upgradePrice, payout, pickTransforms, cleanSave, newSave, buyCar, buyUpgrade } from './rules.js';
 import { buildWorld } from './world.js';
 import { buildGarage } from './garage.js';
 import { Fx } from './fx.js';
@@ -29,6 +29,7 @@ addEventListener('resize', resize); resize();
 const show = id => { for (const s of ['garage', 'drive', 'result']) $(s).hidden = s !== id; };
 
 // ── 차고 ──
+const look = file => [COLORS[save.paint[file]], COLORS[save.wheel[file]]]; // 고른 색. 안 골랐으면 undefined = 원래 색
 let at = Math.max(0, LIST.findIndex(c => c.file === save.selected)), mode = 'garage', run = null;
 function refresh() {
   const c = LIST[at], own = save.owned.includes(c.file), can = !own && save.money >= c.price;
@@ -42,8 +43,17 @@ function refresh() {
     b.innerHTML = `<b>${u.icon}</b>${u.name}<span class="lv">${'●'.repeat(save[k])}${'○'.repeat(5 - save[k])}</span><span class="price">${p === undefined ? '⭐ 최고' : '🪙 ' + num(p)}</span>`;
   }
   $('sound').textContent = save.sound ? '🔊' : '🔇';
+  for (const k of ['paint', 'wheel']) { $(k).style.visibility = own ? '' : 'hidden'; [...$(k).children].forEach((b, i) => b.classList.toggle('on', i > 0 && save[k][c.file] === i - 1)); }
 }
-async function turn(d) { at = (at + d + LIST.length) % LIST.length; snd.audio(); sfx.tap(); refresh(); say('car_' + LIST[at].file); await garage.show(LIST[at].file).catch(() => {}); }
+for (const [k, icon] of [['paint', '🚗'], ['wheel', '🛞']]) { // 색 단추: 같은 색을 다시 누르면 원래 색
+  $(k).innerHTML = `<b>${icon}</b>` + COLORS.map((c, i) => `<button data-i="${i}" style="background:#${c.toString(16).padStart(6, '0')}" aria-label="색 ${i + 1}"></button>`).join('');
+  $(k).addEventListener('pointerdown', e => {
+    const i = e.target.dataset.i, f = LIST[at].file; if (i === undefined || !save.owned.includes(f)) return; e.preventDefault(); snd.audio();
+    if (save[k][f] === +i) delete save[k][f]; else save[k][f] = +i;
+    store(); sfx.pop(); garage.paint(...look(f)); garage.hop(); refresh();
+  });
+}
+async function turn(d) { at = (at + d + LIST.length) % LIST.length; snd.audio(); sfx.tap(); refresh(); say('car_' + LIST[at].file); await garage.show(LIST[at].file, ...look(LIST[at].file)).catch(() => {}); }
 const press = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); snd.audio(); fn(); });
 press('prev', () => turn(-1)); press('next', () => turn(1));
 for (const k of Object.keys(UPGRADES)) press(k, () => {
@@ -61,9 +71,9 @@ let hold = 0;
 $('trophy').addEventListener('pointerdown', () => { hold = setTimeout(() => { $('ask').hidden = false; }, 3000); });
 for (const e of ['pointerup', 'pointerleave', 'pointercancel']) $('trophy').addEventListener(e, () => clearTimeout(hold));
 press('askno', () => { $('ask').hidden = true; });
-press('askyes', () => { save = { ...newSave(), sound: save.sound }; store(); at = 0; $('ask').hidden = true; refresh(); garage.show(LIST[0].file); });
+press('askyes', () => { save = { ...newSave(), sound: save.sound }; store(); at = 0; $('ask').hidden = true; refresh(); garage.show(LIST[0].file, ...look(LIST[0].file)); });
 
-async function toGarage() { mode = 'garage'; show('garage'); at = LIST.findIndex(c => c.file === save.selected); refresh(); await garage.show(save.selected); }
+async function toGarage() { mode = 'garage'; show('garage'); at = LIST.findIndex(c => c.file === save.selected); refresh(); await garage.show(save.selected, ...look(save.selected)); }
 
 // ── 한 판 ──
 const hud = {
@@ -77,6 +87,7 @@ const hud = {
   },
   transform(c) { $('flash').className = ''; void $('flash').offsetWidth; $('flash').className = 'go'; const b = $('newname'); b.innerHTML = `${c.brand}<small>${CLASS_NAME[c.cls]}</small>`; b.className = ''; void b.offsetWidth; b.className = 'go'; setTimeout(() => say('car_' + c.file), 350); },
   zone() { $('drive').classList.add('zone'); },
+  boost() { const d = document.createElement('div'); d.className = 'zoom'; d.textContent = '부와아앙!'; $('drive').append(d); setTimeout(() => d.remove(), 1200); const f = $('flash'); f.className = ''; void f.offsetWidth; f.className = 'go rainbow'; },
   done() { finish(); },
 };
 let busy = false;
@@ -86,7 +97,8 @@ async function begin() {
     const info = carOf(save.selected), picks = pickTransforms(info.file, save.owned), lows = LIST.map(c => c.file);
     for (const n of ['roll3', 'roll2', 'roll1', ...picks.map(c => 'car_' + c.file)]) snd.loadClip(n);
     const trafficAll = lows.filter(f => f !== info.file).sort(() => Math.random() - .5);
-    const [car, ...rest] = await Promise.all([makeCar(info.file), ...picks.map(c => makeCar(c.file).then(car => ({ car, info: c })).catch(() => null)), ...trafficAll.map(f => preload(f, true).catch(() => null))]);
+    const paintOf = f => { const [paint, rim] = look(f); return { paint, rim }; };
+    const [car, ...rest] = await Promise.all([makeCar(info.file, paintOf(info.file)), ...picks.map(c => makeCar(c.file, paintOf(c.file)).then(car => ({ car, info: c })).catch(() => null)), ...trafficAll.map(f => preload(f, true).catch(() => null))]);
     const transforms = rest.slice(0, picks.length).filter(Boolean), traffic = trafficAll.filter((f, i) => rest[picks.length + i]);
     run.start({ save, carInfo: info, car, transforms, traffic: traffic.length ? traffic : [info.file] });
     for (const t of transforms) { t.car.root.position.set(0, -20, 0); world.scene.add(t.car.root); } // 미리 한 번 그려 두면 변신할 때 멈칫하지 않는다
@@ -135,7 +147,7 @@ function frame(now) {
 }
 document.addEventListener('visibilitychange', () => { last = performance.now(); document.hidden ? snd.sleep() : snd.wake(); });
 
-await Promise.all([initPhysics(), garage.show(save.selected).catch(() => {})]);
+await Promise.all([initPhysics(), garage.show(save.selected, ...look(save.selected)).catch(() => {})]);
 run = new Run(world, fx, camera, hud); run.clear();
 show('garage'); refresh(); $('loading').remove(); requestAnimationFrame(frame);
 for (const c of LIST) preload(c.file, true).catch(() => {}); // 도로의 다른 차들을 미리 받아 둔다

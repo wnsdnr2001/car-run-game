@@ -32,13 +32,36 @@ class Points {
   }
 }
 
+// 무지개 잔상: 차가 지나간 자리를 일곱 빛깔 띠로 잇는다. 부스터가 끝나면 꼬리부터 사라진다
+class Trail {
+  constructor(scene, n = 44) {
+    this.n = n; this.pts = []; this.pos = new Float32Array(n * 6);
+    const uv = new Float32Array(n * 4), idx = [], cv = document.createElement('canvas'); cv.width = 70; cv.height = 64;
+    for (let i = 0; i < n; i++) { uv.set([0, i / (n - 1), 1, i / (n - 1)], i * 4); if (i < n - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
+    const x = cv.getContext('2d'); ['#ff2d2d', '#ff922b', '#ffe03d', '#3ddc5a', '#339af0', '#4c4fd8', '#b24dff'].forEach((c, i) => { x.fillStyle = c; x.fillRect(i * 10, 0, 10, 64); });
+    const fade = x.createLinearGradient(0, 0, 0, 64); fade.addColorStop(0, 'rgba(0,0,0,1)'); fade.addColorStop(.75, 'rgba(0,0,0,.15)'); fade.addColorStop(1, 'rgba(0,0,0,0)'); x.globalCompositeOperation = 'destination-out'; x.fillStyle = fade; x.fillRect(0, 0, 70, 64);
+    const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
+    const geo = this.geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.setDrawRange(0, 0);
+    this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; scene.add(this.mesh);
+  }
+  update(dt, on, x, z, w) { // (x, z): 차 꽁무니, w: 띠의 폭
+    const p = this.pts, last = p[1];
+    if (on) { if (!last || Math.hypot(x - last.x, z - last.z) > .7) p.splice(1, 0, { x, z, w }); p[0] = { x, z, w }; if (p.length > this.n) p.pop(); }
+    else if (p.length) { this.gone = (this.gone || 0) + dt * 70; while (this.gone >= 1 && p.length) { p.pop(); this.gone--; } }
+    for (let i = 0; i < p.length; i++) { const q = p[i], h = .3 + Math.sin(i * .5) * .04; this.pos.set([q.x - q.w / 2, h, q.z, q.x + q.w / 2, h, q.z], i * 6); }
+    this.geo.attributes.position.needsUpdate = true; this.geo.setDrawRange(0, Math.max(0, p.length - 1) * 6);
+  }
+  clear() { this.pts.length = 0; this.geo.setDrawRange(0, 0); }
+}
+const RAINBOW = [0xff2d2d, 0xff922b, 0xffe03d, 0x3ddc5a, 0x339af0, 0x4c4fd8, 0xb24dff].map(h => new THREE.Color(h));
+
 const rnd = (a, b) => a + Math.random() * (b - a), C = h => new THREE.Color(h);
 const FIRE = [C(0xfff3b0), C(0xffc233), C(0xff7a1a)], SMOKE = [C(0xe9ecef), C(0xced4da), C(0xadb5bd)], BITS = [C(0x22262b), C(0xd9dee3), C(0xf2a900), C(0xd00f1e), C(0xf5f6f8)];
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
 export class Fx {
   constructor(scene) {
-    this.smoke = new Points(scene, 160, false); this.spark = new Points(scene, 320, true);
+    this.smoke = new Points(scene, 160, false); this.spark = new Points(scene, 420, true); this.trail = new Trail(scene);
     this.bits = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ metalness: 0.4, roughness: 0.45 }), 120);
     this.bits.frustumCulled = false; this.bits.castShadow = true; scene.add(this.bits);
     this.list = Array.from({ length: 120 }, () => ({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), s: new THREE.Vector3() })); this.k = 0; this.o = new THREE.Object3D();
@@ -59,6 +82,8 @@ export class Fx {
     }
   }
   flame(x, y, z, speed) { this.spark.add(x + rnd(-.08, .08), y, z, rnd(-.4, .4), rnd(-.2, .5), -speed + rnd(9, 15), rnd(.35, .7), rnd(.1, .2), pick(FIRE), .9, -1.5); }
+  star(x, y, z, speed) { this.spark.add(x + rnd(-.9, .9), y + rnd(0, .9), z, rnd(-2, 2), rnd(0, 3), -speed * rnd(.25, .6), rnd(.3, .6), rnd(.35, .7), pick(RAINBOW), 1, -.4); } // 부스터 때 뒤로 흩날리는 반짝이
+  burst(x, y, z, speed) { RAINBOW.forEach((c, k) => { for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, r = 5 + k * 1.3; this.spark.add(x, y, z, Math.cos(a) * r, Math.sin(a) * r, -speed + rnd(-2, 2), .6, .7, c, 1, .3); } }); } // 부스터가 켜질 때 무지개 고리
   dust(x, z, speed) { this.smoke.add(x, .15, z, rnd(-.6, .6), rnd(.3, 1), -speed * .6, .4, .6, SMOKE[0], .22, 2.2); }
   ring(x, y, z, speed, color) { const c = C(color); for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283; this.spark.add(x, y, z, Math.cos(a) * 7, Math.sin(a) * 7, -speed + rnd(-2, 2), .5, .55, c, 1, .3); } }
   update(dt) {

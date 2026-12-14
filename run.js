@@ -64,10 +64,10 @@ export class Run {
     this.clear();
     Object.assign(this, {
       save, carInfo, car, transforms: [...transforms], trafficPool: traffic, cls: carInfo.cls, active: true, go: false, phase: 'ready',
-      t: 0, z: 0, x: 0, vx: 0, v: 0, targetX: 0, slow: 0, recover: 0, recoverFrom: 0, boost: 0, shake: 0, roll: 0, yaw: 0, zoneT: 0, spin: 0,
+      t: 0, z: 0, x: 0, vx: 0, v: 0, targetX: 0, slow: 0, recover: 0, recoverFrom: 0, boost: 0, launch: 0, shake: 0, roll: 0, yaw: 0, zoneT: 0, spin: 0,
       zoneZ: undefined, dist: 0, coins: 0, cars: 0, propsHit: 0, zoneHit: 0, nextRow: RUN.firstRow, boxes: [...RUN.boxAt], lastLane: 1, sndT: {},
     });
-    car.root.position.set(0, 0, 0); car.root.rotation.set(0, 0, 0); this.scene.add(car.root); this.zoneArt.visible = false;
+    car.root.position.set(0, 0, 0); car.root.rotation.set(0, 0, 0); this.scene.add(car.root); this.zoneArt.visible = false; this.fx.trail.clear();
     this.cam(0, true);
   }
   get top() { return topSpeed(this.cls, this.save.engine); }
@@ -138,12 +138,14 @@ export class Run {
       this.phys.createCollider(RAPIER.ColliderDesc.cuboid(c.half.x * .92, c.half.y * .8, c.half.z * .95).setDensity(.35).setFriction(.45).setRestitution(.3), c.body);
       c.car.under.visible = false;
     }
-    c.kick = this.t; const before = this.v, after = first ? Math.min(this.v, this.top * RUN.hitSpeed) : this.v;
+    const boosting = this.boost > 0; // 부스터 중에는 들이받아도 느려지지 않는다
+    c.kick = this.t; const before = this.v, after = first && !boosting ? Math.min(this.v, this.top * RUN.hitSpeed) : this.v;
     c.body.setLinvel({ x: side * rnd(1.5, 5) + (p.x - this.x) * 1.2, y: first ? 7.2 + b * .85 + before * .03 : 4.5, z: -(after + 9 + b * 2 + before * .12) }, true);
     c.body.setAngvel({ x: -rnd(3, 6.5) - b * .5, y: side * rnd(-3, 3), z: -side * rnd(2.5, 6) }, true);
     fx.crash((p.x + this.x) / 2, .9, this.z - 2, after + 4, first ? 1 : .4);
     if (!first) { this.sound('wood'); return; }
-    this.v = after; this.recover = this.recoverFrom = recoverTime(save.tire); this.slow = .25; this.shake = .55; this.cars++;
+    if (!boosting) { this.v = after; this.recover = this.recoverFrom = recoverTime(save.tire); this.slow = .25; }
+    this.shake = .55; this.cars++;
     sfx.boom(); navigator.vibrate?.(60); this.hud.bang(this.screen(p.x, 5, p.z), `+${carPay(b)}`);
   }
   kickProp(p, power = 1) {
@@ -161,7 +163,10 @@ export class Run {
     }
     for (const s of [-2.4, 2.4]) this.fx.crash(s, 2.6, this.zoneZ + .5, this.v * .4, .8, WOOD);
   }
-  boostNow() { this.boost = RUN.boostTime; this.recover = 0; sfx.boost(); }
+  boostNow() { // 부와아앙: 앞이 들리며 튀어 나가고 무지개가 남는다
+    this.boost = RUN.boostTime; this.recover = 0; this.launch = 1; this.shake = Math.max(this.shake, .4); this.v = Math.max(this.v, this.top);
+    sfx.boost(); navigator.vibrate?.(90); this.fx.burst(this.x, 1, this.z, this.v); this.hud.boost();
+  }
   transform() {
     const next = this.transforms.shift(); if (!next) return;
     const { car } = next, old = this.car; car.root.position.copy(old.root.position); car.root.rotation.copy(old.root.rotation);
@@ -192,10 +197,13 @@ export class Run {
     const tx = ending ? 0 : this.targetX, old = this.x; this.x += (tx - this.x) * (1 - Math.exp(-dt / (ending ? .35 : .13)));
     const vx = dt > 0 ? (this.x - old) / dt : 0; this.yaw += (clamp(-vx * .035, -.32, .32) - this.yaw) * Math.min(1, dt * 12); this.roll += (clamp(vx * .012, -.1, .1) - this.roll) * Math.min(1, dt * 9);
     this.spin = Math.max(0, this.spin - dt * 1.7); const sp = this.spin * this.spin * Math.PI * 2;
-    car.root.position.set(this.x, 0, this.z); car.root.rotation.y = this.yaw + sp; car.body.rotation.z = this.roll; car.body.position.y = Math.sin(this.t * 31) * .006 + Math.sin(this.spin * Math.PI) * .7;
-    car.body.rotation.x = this.recover > 0 ? -.02 * this.recover : 0;
+    car.root.position.set(this.x, 0, this.z); car.root.rotation.y = this.yaw + sp; car.body.rotation.z = this.roll; this.launch = Math.max(0, this.launch - dt * 1.6); const up = Math.sin(this.launch * Math.PI);
+    car.body.position.y = Math.sin(this.t * 31) * .006 + Math.sin(this.spin * Math.PI) * .7 + up * .45;
+    car.body.rotation.x = (this.recover > 0 ? -.02 * this.recover : 0) + up * .16;
     for (const w of car.wheels) w.rotation.x -= step / .34;
-    if (this.boost > 0 && !ending) for (const s of [-.5, .5]) for (let i = 0; i < 2; i++) this.fx.flame(this.x + s, .38, this.z + car.size.z / 2, this.v);
+    const boosting = this.boost > 0 && !ending, tail = this.z + car.size.z / 2;
+    if (boosting) { for (const s of [-.5, .5]) for (let i = 0; i < 3; i++) this.fx.flame(this.x + s, .38, tail, this.v); for (let i = 0; i < 2; i++) this.fx.star(this.x, .2, tail, this.v); }
+    this.fx.trail.update(dt, boosting, this.x, tail - .2, car.size.x * .95);
     if (Math.abs(vx) > 5 && Math.random() < .5) this.fx.dust(this.x + pick([-.8, .8]), this.z + 1.4, this.v);
     // 일정
     if (this.phase === 'run') {
@@ -255,7 +263,7 @@ export class Run {
     const c = this.camera, zone = this.phase === 'crash' || this.phase === 'done' ? 1 : 0, k = snap ? 1 : Math.min(1, dt * 8);
     this.zoneCam = snap ? 0 : this.zoneCam + (zone - this.zoneCam) * Math.min(1, dt * 7); const q = this.zoneCam;
     this.camX = snap ? 0 : this.camX + (this.x * .88 - this.camX) * k;
-    const fov = 62 + clamp(this.v / 78, 0, 1.3) * 12; c.fov += ((zone ? 64 : fov) - c.fov) * k; c.updateProjectionMatrix();
+    const fov = 62 + clamp(this.v / 78, 0, 1.3) * 12 + (this.boost > 0 ? 9 : 0); c.fov += ((zone ? 64 : fov) - c.fov) * k; c.updateProjectionMatrix();
     this.shake = Math.max(0, this.shake - dt * 1.7); const s = this.shake * this.shake * .55;
     const low = this.go ? 0 : 1; this.low = snap ? 1 : this.low + (low - this.low) * Math.min(1, dt * 2.2);
     const lerp = THREE.MathUtils.lerp, stop = this.zoneZ ?? 0; // 쾅 존에서는 카메라가 벽 앞에 멈춰서 본다

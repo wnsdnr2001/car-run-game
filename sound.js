@@ -59,17 +59,18 @@ export const sfx = {
 // ── 엔진 소리 ──
 // 엔진이 두 바퀴 도는 동안(한 사이클) 실린더 수만큼 "펑" 하는 배기 소리를 미리 만들어 두고,
 // 그것을 rpm 에 맞춰 빠르게/느리게 되풀이한다. V8 은 좌우 뱅크 소리 크기가 달라 "두둥두둥" 하고,
-// V10 은 높고 빨리 돌며(LFA), V12 는 고르고 부드럽다. ev 는 전기 모터 "위잉".
+// V10 은 높고 빨리 돌며(LFA), V12 는 고르고 부드럽다.
+// 진짜 녹음(sound/엔진_loop.wav)을 받으면 그것을 되풀이하고 rpm 에 맞춰 높낮이만 바꾼다. 위 계산 소리는 녹음을 받기 전까지만 쓴다.
 const R0 = 3000; // 미리 만든 소리의 rpm
 export const ENG = {
   v6: { n: 6, idle: 850, red: 6800, tau: 1.5, ring: 900, ringAmt: .55, bank: .22, jit: .1, drive: 2.4, body: [160, 5], tone: 2600, pops: .45 },
   v8: { n: 8, idle: 750, red: 7000, tau: 2.6, ring: 480, ringAmt: .45, bank: .4, jit: .12, drive: 2, body: [100, 8], tone: 1800, pops: 1, order: 'LRRLRLLR' },
   v10: { n: 10, idle: 1000, red: 9000, tau: .9, ring: 1050, ringAmt: .75, bank: .12, jit: .04, drive: 1.7, body: [240, 4], tone: 5200, pops: .7, quick: true },
   v12: { n: 12, idle: 900, red: 8500, tau: 1.1, ring: 1000, ringAmt: .6, bank: .05, jit: .03, drive: 1.3, body: [190, 3], tone: 4400, pops: .2 },
-  ev: { ev: true, idle: 0, red: 1 },
+  w16: { n: 16, idle: 900, red: 7000, tau: 1.1, ring: 800, ringAmt: .5, bank: .06, jit: .03, drive: 1.5, body: [150, 5], tone: 3800, pops: .3 },
 };
-// LFA: 진짜 LFA 녹음(약 6080rpm 에서 버틴 소리)을 되풀이하고 높낮이만 바꾼다. 아직 못 받았으면 v10 계산 소리로 낸다
-ENG.lfa = { ...ENG.v10, sample: 'lfa', base: 6080 };
+// 녹음은 달리는 중 가운데쯤 rpm(빨간 선의 76%)에서 원래 높이로 들린다
+for (const [k, p] of Object.entries(ENG)) Object.assign(p, { sample: k, base: p.red * .76 });
 const bufs = new WeakMap(); // 소리판(AudioContext)마다 따로 만든다
 function cycleBuf(a, type) {
   const m = bufs.get(a) || bufs.set(a, {}).get(a); if (m[type]) return m[type];
@@ -96,12 +97,6 @@ function whiteBuf(a) {
 export function buildEngine(a, dest, type) {
   const p = ENG[type] || ENG.v6, g = a.createGain(), lp = a.createBiquadFilter(), e = { type, p, a, g, lp, rpm: p.idle, v: 0, t: a.currentTime, thr: .4, nodes: [] };
   g.gain.value = 0; lp.type = 'lowpass'; lp.Q.value = .8; lp.connect(g).connect(dest);
-  if (p.ev) {
-    for (const [k, w, v] of [[1, 'sine', 1], [1.5, 'triangle', .35], [3.02, 'sine', .12]]) {
-      const o = a.createOscillator(), og = a.createGain(); o.type = w; o.k = k; og.gain.value = v; o.connect(og).connect(lp); o.start(); e.nodes.push(o);
-    }
-    lp.frequency.value = 3000; return e;
-  }
   const smp = p.sample && ready[p.sample + '_loop'];
   if (smp) {
     const src = a.createBufferSource(); src.buffer = smp; src.loop = true; src.playbackRate.value = p.idle / p.base;
@@ -123,16 +118,9 @@ export function rpmAt(p, v) {
   const f = Math.min(1, (v - lo) / w);
   return g ? p.red * (.6 + .32 * f) : p.idle + (p.red * .92 - p.idle) * f;
 }
-// 소리 낼 값 맞추기. rpm, thr(밟는 정도 0~1), v(전기차용 속도), at(언제), tc(따라가는 빠르기)
-export function setEngine(e, { rpm, thr, v = 0, boost = false, at = e.a.currentTime, tc = .05 }) {
+// 소리 낼 값 맞추기. rpm, thr(밟는 정도 0~1), at(언제), tc(따라가는 빠르기)
+export function setEngine(e, { rpm, thr, boost = false, at = e.a.currentTime, tc = .05 }) {
   const { p, a } = e;
-  if (p.ev) {
-    const hz = 70 + v * 26 + (boost ? 120 : 0);
-    for (const o of e.nodes) o.frequency.setTargetAtTime(hz * o.k, at, tc);
-    e.lp.frequency.setTargetAtTime(900 + v * 60, at, tc);
-    e.g.gain.setTargetAtTime(.035 + .04 * thr + (boost ? .04 : 0), at, tc * 1.6);
-    return;
-  }
   if (e.real) { // 녹음은 너무 낮추면 뭉개지므로 0.45배까지만. 발을 떼면 먹먹해진다
     e.src.playbackRate.setTargetAtTime(Math.max(.45, rpm / p.base), at, tc * .55);
     e.lp.frequency.setTargetAtTime(1500 + 9000 * thr, at, tc);
@@ -170,9 +158,9 @@ export function engineSpeed(v, boost) { // v: m/s
   const e = engine; if (!e) return;
   const t = ac.currentTime, dt = Math.max(.001, t - e.t), acc = (v - e.v) / dt; e.t = t; e.v = v;
   e.thr += ((acc > .5 || boost ? 1 : .3) - e.thr) * Math.min(1, dt * 5);
-  const rpm = e.p.ev ? 0 : Math.min(e.p.red, rpmAt(e.p, v) * (boost ? 1.07 : 1));
+  const rpm = Math.min(e.p.red, rpmAt(e.p, v) * (boost ? 1.07 : 1));
   if (e.rpm - rpm > e.p.red * .18) pops(e);
-  e.rpm = rpm; setEngine(e, { rpm, thr: e.thr, v, boost });
+  e.rpm = rpm; setEngine(e, { rpm, thr: e.thr, boost });
 }
 export function engineOff() { if (!engine) return; stopEngine(engine); engine = null; }
 // 차고에서 "부웅-" 한 번 밟아 보기
@@ -186,14 +174,10 @@ export function rev(type = 'v6', delay = 0, a = audio(), dest = out) {
   }
   const e = buildEngine(a, dest, type), p = e.p, t0 = a.currentTime + delay, up = p.quick ? .13 : .22;
   if (a === ac) revving = e;
-  if (p.ev) {
-    setEngine(e, { thr: .3, v: 2, at: t0, tc: .02 }); setEngine(e, { thr: 1, v: 22, at: t0 + .3, tc: .25 }); setEngine(e, { thr: .3, v: 2, at: t0 + 1.1, tc: .3 });
-  } else {
-    setEngine(e, { rpm: p.idle, thr: .3, at: t0, tc: .02 });
-    setEngine(e, { rpm: p.red * .82, thr: 1, at: t0 + .4, tc: up / 2.5 });
-    setEngine(e, { rpm: p.idle * 1.05, thr: .2, at: t0 + .4 + up + .12, tc: p.quick ? .16 : .3 });
-    pops(e, t0 + .4 + up + .1);
-  }
+  setEngine(e, { rpm: p.idle, thr: .3, at: t0, tc: .02 });
+  setEngine(e, { rpm: p.red * .82, thr: 1, at: t0 + .4, tc: up / 2.5 });
+  setEngine(e, { rpm: p.idle * 1.05, thr: .2, at: t0 + .4 + up + .12, tc: p.quick ? .16 : .3 });
+  pops(e, t0 + .4 + up + .1);
   e.g.gain.setTargetAtTime(0, t0 + 1.9, .12); for (const n of e.nodes) n.stop(t0 + 2.6);
   return e;
 }

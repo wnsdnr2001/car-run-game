@@ -8,7 +8,7 @@ for (const t of [R.CARS, R.LIST]) {
   assert.equal(t[0].price, 0);
   t.forEach((c, i) => i && assert.ok(c.price > t[i - 1].price, c.file));
 }
-assert.equal(R.CARS.length, 31);
+assert.equal(R.CARS.length, 37);
 assert.equal(R.LIST[0].file, R.FIRST);
 
 // 2. 돈: 0 이상, 늘면 줄지 않고, 쾅은 언제나 이득

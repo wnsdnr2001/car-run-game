@@ -9,6 +9,8 @@ for (const t of [R.CARS, R.LIST]) {
   t.forEach((c, i) => i && assert.ok(c.price > t[i - 1].price, c.file));
 }
 assert.equal(R.CARS.length, 37);
+for (const c of R.CARS) assert.ok(['v6', 'v8', 'v10', 'v12', 'ev'].includes(R.engineOf(c)), c.file);
+assert.equal(R.engineOf(R.carOf('lfa')), 'v10');
 assert.equal(R.LIST[0].file, R.FIRST);
 
 // 2. 돈: 0 이상, 늘면 줄지 않고, 쾅은 언제나 이득

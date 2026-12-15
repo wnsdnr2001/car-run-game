@@ -56,21 +56,133 @@ export const sfx = {
   win: () => notes([523, 659, 784, 1047, 784, 1047, 1319], 0.12, { type: 'triangle', vol: 0.28 }),
 };
 
-// 엔진 소리: 속도에 따라 높아진다. 작게.
-export function engineOn() {
-  const a = audio(); if (engine) return;
-  const g = a.createGain(), f = a.createBiquadFilter(), os = [1, 1.01, 0.5].map(k => { const o = a.createOscillator(); o.type = 'sawtooth'; o.k = k; o.connect(f); o.start(); return o; });
-  g.gain.value = 0; f.type = 'lowpass'; f.connect(g).connect(out); engine = { g, f, os };
+// ── 엔진 소리 ──
+// 엔진이 두 바퀴 도는 동안(한 사이클) 실린더 수만큼 "펑" 하는 배기 소리를 미리 만들어 두고,
+// 그것을 rpm 에 맞춰 빠르게/느리게 되풀이한다. V8 은 좌우 뱅크 소리 크기가 달라 "두둥두둥" 하고,
+// V10 은 높고 빨리 돌며(LFA), V12 는 고르고 부드럽다. ev 는 전기 모터 "위잉".
+const R0 = 3000; // 미리 만든 소리의 rpm
+export const ENG = {
+  v6: { n: 6, idle: 850, red: 6800, tau: 1.5, ring: 900, ringAmt: .55, bank: .22, jit: .1, drive: 2.4, body: [160, 5], tone: 2600, pops: .45 },
+  v8: { n: 8, idle: 750, red: 7000, tau: 2.6, ring: 480, ringAmt: .45, bank: .4, jit: .12, drive: 2, body: [100, 8], tone: 1800, pops: 1, order: 'LRRLRLLR' },
+  v10: { n: 10, idle: 1000, red: 9000, tau: .9, ring: 1050, ringAmt: .75, bank: .12, jit: .04, drive: 1.7, body: [240, 4], tone: 5200, pops: .7, quick: true },
+  v12: { n: 12, idle: 900, red: 8500, tau: 1.1, ring: 1000, ringAmt: .6, bank: .05, jit: .03, drive: 1.3, body: [190, 3], tone: 4400, pops: .2 },
+  ev: { ev: true, idle: 0, red: 1 },
+};
+const bufs = new WeakMap(); // 소리판(AudioContext)마다 따로 만든다
+function cycleBuf(a, type) {
+  const m = bufs.get(a) || bufs.set(a, {}).get(a); if (m[type]) return m[type];
+  const p = ENG[type], sr = a.sampleRate, cyc = Math.round(sr * 120 / R0), loops = 16, len = cyc * loops;
+  const b = a.createBuffer(1, len, sr), d = b.getChannelData(0), gap = cyc / p.n, tail = Math.round(sr * p.tau * 9 / 1000);
+  for (let c = 0; c < loops; c++) for (let k = 0; k < p.n; k++) {
+    const left = p.order ? p.order[k] === 'L' : k % 2 === 0, amp = (left ? 1 : 1 - p.bank) * (1 + (Math.random() * 2 - 1) * p.jit);
+    const ring = p.ring * (left ? 1 : 1.13) * (1 + (Math.random() - .5) * .04), at = Math.round(c * cyc + k * gap + (Math.random() - .5) * p.jit * gap * .3);
+    for (let i = 0; i < tail; i++) {
+      const t = i / sr, ms = t * 1000, env = Math.exp(-ms / p.tau) - Math.exp(-ms / (p.tau * .18));
+      d[(at + i) % len] += amp * (env * (1 + .25 * (Math.random() * 2 - 1)) + p.ringAmt * Math.sin(2 * Math.PI * ring * t) * Math.exp(-ms / (p.tau * 1.8)));
+    }
+  }
+  let mean = 0, peak = 0; for (const v of d) mean += v / len; for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(d[i] -= mean));
+  for (let i = 0; i < len; i++) d[i] /= peak;
+  return m[type] = b;
+}
+function whiteBuf(a) {
+  const m = bufs.get(a) || bufs.set(a, {}).get(a); if (m.noise) return m.noise;
+  const b = a.createBuffer(1, a.sampleRate, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return m.noise = b;
+}
+// 엔진 한 대의 소리 길: 배기 펄스 → 찌그러뜨림 → 차체 울림 → 밝기(lowpass) → 크기, 그리고 흡기 바람 소리
+export function buildEngine(a, dest, type) {
+  const p = ENG[type] || ENG.v6, g = a.createGain(), lp = a.createBiquadFilter(), e = { type, p, a, g, lp, rpm: p.idle, v: 0, t: a.currentTime, thr: .4, nodes: [] };
+  g.gain.value = 0; lp.type = 'lowpass'; lp.Q.value = .8; lp.connect(g).connect(dest);
+  if (p.ev) {
+    for (const [k, w, v] of [[1, 'sine', 1], [1.5, 'triangle', .35], [3.02, 'sine', .12]]) {
+      const o = a.createOscillator(), og = a.createGain(); o.type = w; o.k = k; og.gain.value = v; o.connect(og).connect(lp); o.start(); e.nodes.push(o);
+    }
+    lp.frequency.value = 3000; return e;
+  }
+  const src = a.createBufferSource(), sh = a.createWaveShaper(), hp = a.createBiquadFilter(), body = a.createBiquadFilter(), curve = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(p.drive * x) / Math.tanh(p.drive); }
+  src.buffer = cycleBuf(a, type); src.loop = true; src.playbackRate.value = p.idle / R0; sh.curve = curve;
+  hp.type = 'highpass'; hp.frequency.value = 35; body.type = 'peaking'; body.frequency.value = p.body[0]; body.gain.value = p.body[1]; body.Q.value = 1.2;
+  src.connect(sh).connect(hp).connect(body).connect(lp); src.start(); e.src = src; e.nodes.push(src);
+  const ns = a.createBufferSource(), nf = a.createBiquadFilter(), ng = a.createGain(); // 흡기 바람
+  ns.buffer = whiteBuf(a); ns.loop = true; nf.type = 'bandpass'; nf.Q.value = .9; ng.gain.value = .02;
+  ns.connect(nf).connect(ng).connect(lp); ns.start(); e.nf = nf; e.ng = ng; e.nodes.push(ns);
+  return e;
+}
+// 속도(m/s) → rpm. 기어마다 올라갔다가, 기어를 바꾸면 뚝 떨어진다
+export function rpmAt(p, v) {
+  let lo = 0, w = 13, g = 0; while (v > lo + w && g < 6) { lo += w; w *= 1.32; g++; }
+  const f = Math.min(1, (v - lo) / w);
+  return g ? p.red * (.6 + .32 * f) : p.idle + (p.red * .92 - p.idle) * f;
+}
+// 소리 낼 값 맞추기. rpm, thr(밟는 정도 0~1), v(전기차용 속도), at(언제), tc(따라가는 빠르기)
+export function setEngine(e, { rpm, thr, v = 0, boost = false, at = e.a.currentTime, tc = .05 }) {
+  const { p, a } = e;
+  if (p.ev) {
+    const hz = 70 + v * 26 + (boost ? 120 : 0);
+    for (const o of e.nodes) o.frequency.setTargetAtTime(hz * o.k, at, tc);
+    e.lp.frequency.setTargetAtTime(900 + v * 60, at, tc);
+    e.g.gain.setTargetAtTime(.035 + .04 * thr + (boost ? .04 : 0), at, tc * 1.6);
+    return;
+  }
+  e.src.playbackRate.setTargetAtTime(rpm / R0, at, p.quick ? tc * .55 : tc);
+  e.lp.frequency.setTargetAtTime(p.tone * (.3 + .7 * thr) * (.55 + .45 * rpm / p.red), at, tc);
+  e.nf.frequency.setTargetAtTime(700 + rpm * .4, at, tc);
+  e.ng.gain.setTargetAtTime(.01 + .03 * thr * rpm / p.red, at, tc);
+  e.g.gain.setTargetAtTime((.08 + .065 * thr) * (boost ? 1.35 : 1), at, tc * 1.6);
+}
+// 기어 바꿀 때·발을 뗄 때 "팡 팡" 터지는 소리
+export function pops(e, at = e.a.currentTime) {
+  const { a, p } = e; if (!p.pops) return;
+  for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) {
+    const t = at + .04 + i * .07 + Math.random() * .05, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    s.buffer = whiteBuf(a); f.type = 'bandpass'; f.frequency.value = 700 + Math.random() * 1100; f.Q.value = 1.4;
+    g.gain.setValueAtTime(.32 * p.pops, t); g.gain.exponentialRampToValueAtTime(.001, t + .045);
+    s.connect(f).connect(g).connect(e.g); s.start(t, Math.random() * .5); s.stop(t + .06);
+  }
+}
+function stopEngine(e, at = e.a.currentTime) {
+  e.g.gain.cancelScheduledValues(at); e.g.gain.setTargetAtTime(0, at, .1);
+  for (const n of e.nodes) n.stop(at + .8);
+}
+// 달리기 중 엔진
+export function engineOn(type = 'v6') {
+  const a = audio();
+  if (engine?.type === type) return;
+  const old = engine; engine = buildEngine(a, out, type);
+  if (old) { engine.rpm = old.rpm; engine.v = old.v; stopEngine(old); }
 }
 export function engineSpeed(v, boost) { // v: m/s
-  if (!engine) return; const t = ac.currentTime, hz = 55 + v * 2.1 + (v * 3 % 22) + (boost ? 45 : 0); // 톱니 모양으로 올라가 기어를 바꾸는 느낌
-  for (const o of engine.os) o.frequency.setTargetAtTime(hz * o.k, t, 0.05);
-  engine.f.frequency.setTargetAtTime(260 + v * 14, t, 0.05); engine.g.gain.setTargetAtTime(0.05 + (boost ? 0.06 : 0), t, 0.08);
+  const e = engine; if (!e) return;
+  const t = ac.currentTime, dt = Math.max(.001, t - e.t), acc = (v - e.v) / dt; e.t = t; e.v = v;
+  e.thr += ((acc > .5 || boost ? 1 : .3) - e.thr) * Math.min(1, dt * 5);
+  const rpm = e.p.ev ? 0 : Math.min(e.p.red, rpmAt(e.p, v) * (boost ? 1.07 : 1));
+  if (e.rpm - rpm > e.p.red * .18) pops(e);
+  e.rpm = rpm; setEngine(e, { rpm, thr: e.thr, v, boost });
 }
-export function engineOff() { if (!engine) return; const e = engine; engine = null; e.g.gain.setTargetAtTime(0, ac.currentTime, 0.12); setTimeout(() => e.os.forEach(o => o.stop()), 700); }
+export function engineOff() { if (!engine) return; stopEngine(engine); engine = null; }
+// 차고에서 "부웅-" 한 번 밟아 보기
+let revving = null;
+export function rev(type = 'v6', delay = 0, a = audio(), dest = out) {
+  if (revving) { stopEngine(revving); revving = null; }
+  const e = buildEngine(a, dest, type), p = e.p, t0 = a.currentTime + delay, up = p.quick ? .13 : .22;
+  if (a === ac) revving = e;
+  if (p.ev) {
+    setEngine(e, { thr: .3, v: 2, at: t0, tc: .02 }); setEngine(e, { thr: 1, v: 22, at: t0 + .3, tc: .25 }); setEngine(e, { thr: .3, v: 2, at: t0 + 1.1, tc: .3 });
+  } else {
+    setEngine(e, { rpm: p.idle, thr: .3, at: t0, tc: .02 });
+    setEngine(e, { rpm: p.red * .82, thr: 1, at: t0 + .4, tc: up / 2.5 });
+    setEngine(e, { rpm: p.idle * 1.05, thr: .2, at: t0 + .4 + up + .12, tc: p.quick ? .16 : .3 });
+    pops(e, t0 + .4 + up + .1);
+  }
+  e.g.gain.setTargetAtTime(0, t0 + 1.9, .12); for (const n of e.nodes) n.stop(t0 + 2.6);
+  return e;
+}
 
 export const loadClip = name => clips[name] ??= fetch(`voice/${name}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => audio().decodeAudioData(b)).catch(() => { delete clips[name]; return null; });
-export async function say(name) {
-  const buf = await loadClip(name); if (!buf) return;
+export async function say(name) { // 말이 끝날 때까지의 초를 돌려준다
+  const buf = await loadClip(name); if (!buf) return 0;
   const s = audio().createBufferSource(), g = ac.createGain(); s.buffer = buf; g.gain.value = 1.5; s.connect(g).connect(out); s.start();
+  return buf.duration;
 }

@@ -1,6 +1,6 @@
 // 화면 전체를 잇는다: 차고 ↔ 한 판 ↔ 결과, 저장, 화질 자동 조절
 import * as THREE from 'three';
-import { LIST, CARS, COLORS, CLASS_NAME, UPGRADES, RUN, carOf, upgradePrice, payout, pickTransforms, cleanSave, newSave, buyCar, buyUpgrade } from './rules.js';
+import { LIST, CARS, COLORS, CLASS_NAME, UPGRADES, RUN, carOf, upgradePrice, payout, pickTransforms, cleanSave, newSave, buyCar, buyUpgrade, engineOf } from './rules.js';
 import { buildWorld } from './world.js';
 import { buildGarage } from './garage.js';
 import { Fx } from './fx.js';
@@ -53,7 +53,11 @@ for (const [k, icon] of [['paint', '🚗'], ['wheel', '🛞']]) { // 색 단추:
     store(); sfx.pop(); garage.paint(...look(f)); garage.hop(); refresh();
   });
 }
-async function turn(d) { at = (at + d + LIST.length) % LIST.length; snd.audio(); sfx.tap(); refresh(); say('car_' + LIST[at].file); await garage.show(LIST[at].file, ...look(LIST[at].file)).catch(() => {}); }
+async function turn(d) {
+  at = (at + d + LIST.length) % LIST.length; snd.audio(); sfx.tap(); refresh(); const c = LIST[at];
+  say('car_' + c.file).then(len => { if (LIST[at] === c && mode === 'garage') snd.rev(engineOf(c), len + .1); }); // 이름을 말한 뒤 부웅
+  await garage.show(c.file, ...look(c.file)).catch(() => {});
+}
 const press = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); snd.audio(); fn(); });
 press('prev', () => turn(-1)); press('next', () => turn(1));
 for (const k of Object.keys(UPGRADES)) press(k, () => {
@@ -104,7 +108,7 @@ async function begin() {
     for (const t of transforms) { t.car.root.position.set(0, -20, 0); world.scene.add(t.car.root); } // 미리 한 번 그려 두면 변신할 때 멈칫하지 않는다
     mode = 'run'; $('drive').classList.remove('zone'); show('drive'); hud.tick(run); renderer.compile(world.scene, camera); run.update(0); renderer.render(world.scene, camera);
     for (const t of transforms) world.scene.remove(t.car.root);
-    snd.engineOn();
+    snd.engineOn(engineOf(info));
     for (const n of [3, 2, 1]) { const c = $('count'); c.textContent = n; c.className = ''; void c.offsetWidth; c.className = 'go'; sfx.tick(); say('roll' + n); await awake(850); }
     $('count').textContent = '출발!'; $('count').className = ''; void $('count').offsetWidth; $('count').className = 'go'; sfx.go();
     run.go = true; run.phase = 'run';

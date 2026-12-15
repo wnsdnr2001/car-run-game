@@ -1,10 +1,10 @@
 // 한 판: 달리기, 쾅, 변신, 쾅 존. 내 차는 물리로 굴리지 않고, 들이받힌 것만 물리(Rapier)로 날아간다.
 import * as THREE from 'three';
 import RAPIER from 'rapier';
-import { RUN, topSpeed, recoverTime, pickRow, carPay, KMH } from './rules.js';
+import { RUN, topSpeed, recoverTime, pickRow, carPay, KMH, engineOf } from './rules.js';
 import { LANES, canvasTex } from './world.js';
 import { makeCar } from './cars.js';
-import { sfx, engineSpeed } from './sound.js';
+import { sfx, engineSpeed, engineOn } from './sound.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const WOOD = [0xd9a066, 0xb9783c, 0xe8c08a].map(c => new THREE.Color(c)), TIN = [0xe03131, 0x1971c2, 0xced4da].map(c => new THREE.Color(c)), RUBBER = [0xff6b00, 0xffffff].map(c => new THREE.Color(c));
@@ -173,7 +173,7 @@ export class Run {
     this.scene.remove(old.root); this.scene.add(car.root); this.car = car; this.spin = 1;
     if (KMH[next.info.cls] > KMH[this.cls]) this.cls = next.info.cls;
     this.fx.ring(this.x, 1, this.z, this.v, 0xff8af0); this.fx.ring(this.x, 1, this.z - 1.5, this.v, 0xffe066);
-    sfx.transform(); this.boostNow(); this.hud.transform(next.info);
+    sfx.transform(); engineOn(engineOf(next.info)); this.boostNow(); this.hud.transform(next.info);
   }
   screen(x, y, z) { const v = new THREE.Vector3(x, y, z).project(this.camera); return [(v.x * .5 + .5) * innerWidth, (-v.y * .5 + .5) * innerHeight]; }
 

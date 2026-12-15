@@ -54,7 +54,7 @@ for (const [k, icon] of [['paint', '🚗'], ['wheel', '🛞']]) { // 색 단추:
   });
 }
 async function turn(d) {
-  at = (at + d + LIST.length) % LIST.length; snd.audio(); sfx.tap(); refresh(); const c = LIST[at];
+  at = (at + d + LIST.length) % LIST.length; snd.audio(); sfx.tap(); refresh(); const c = LIST[at]; snd.prepEngine(engineOf(c));
   say('car_' + c.file).then(len => { if (LIST[at] === c && mode === 'garage') snd.rev(engineOf(c), len + .1); }); // 이름을 말한 뒤 부웅
   await garage.show(c.file, ...look(c.file)).catch(() => {});
 }
@@ -100,6 +100,7 @@ async function begin() {
   try {
     const info = carOf(save.selected), picks = pickTransforms(info.file, save.owned), lows = LIST.map(c => c.file);
     for (const n of ['roll3', 'roll2', 'roll1', ...picks.map(c => 'car_' + c.file)]) snd.loadClip(n);
+    for (const c of [info, ...picks]) snd.prepEngine(engineOf(c));
     const trafficAll = lows.filter(f => f !== info.file).sort(() => Math.random() - .5);
     const paintOf = f => { const [paint, rim] = look(f); return { paint, rim }; };
     const [car, ...rest] = await Promise.all([makeCar(info.file, paintOf(info.file)), ...picks.map(c => makeCar(c.file, paintOf(c.file)).then(car => ({ car, info: c })).catch(() => null)), ...trafficAll.map(f => preload(f, true).catch(() => null))]);

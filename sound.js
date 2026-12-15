@@ -1,6 +1,6 @@
 // 효과음은 모두 그 자리에서 만들어 낸다(Web Audio). 목소리는 voice/*.mp3
 let ac = null, out = null, engine = null, on = true;
-const clips = {};
+const clips = {}, ready = {}; // ready: 다 받아서 바로 쓸 수 있는 소리
 
 export function audio() { // 첫 터치 안에서 불러야 소리가 난다
   if (!ac) {
@@ -68,6 +68,8 @@ export const ENG = {
   v12: { n: 12, idle: 900, red: 8500, tau: 1.1, ring: 1000, ringAmt: .6, bank: .05, jit: .03, drive: 1.3, body: [190, 3], tone: 4400, pops: .2 },
   ev: { ev: true, idle: 0, red: 1 },
 };
+// LFA: 진짜 LFA 녹음(약 6080rpm 에서 버틴 소리)을 되풀이하고 높낮이만 바꾼다. 아직 못 받았으면 v10 계산 소리로 낸다
+ENG.lfa = { ...ENG.v10, sample: 'lfa', base: 6080 };
 const bufs = new WeakMap(); // 소리판(AudioContext)마다 따로 만든다
 function cycleBuf(a, type) {
   const m = bufs.get(a) || bufs.set(a, {}).get(a); if (m[type]) return m[type];
@@ -100,6 +102,11 @@ export function buildEngine(a, dest, type) {
     }
     lp.frequency.value = 3000; return e;
   }
+  const smp = p.sample && ready[p.sample + '_loop'];
+  if (smp) {
+    const src = a.createBufferSource(); src.buffer = smp; src.loop = true; src.playbackRate.value = p.idle / p.base;
+    src.connect(lp); src.start(); e.src = src; e.real = true; e.nodes.push(src); return e;
+  }
   const src = a.createBufferSource(), sh = a.createWaveShaper(), hp = a.createBiquadFilter(), body = a.createBiquadFilter(), curve = new Float32Array(1024);
   for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(p.drive * x) / Math.tanh(p.drive); }
   src.buffer = cycleBuf(a, type); src.loop = true; src.playbackRate.value = p.idle / R0; sh.curve = curve;
@@ -126,6 +133,12 @@ export function setEngine(e, { rpm, thr, v = 0, boost = false, at = e.a.currentT
     e.g.gain.setTargetAtTime(.035 + .04 * thr + (boost ? .04 : 0), at, tc * 1.6);
     return;
   }
+  if (e.real) { // 녹음은 너무 낮추면 뭉개지므로 0.45배까지만. 발을 떼면 먹먹해진다
+    e.src.playbackRate.setTargetAtTime(Math.max(.45, rpm / p.base), at, tc * .55);
+    e.lp.frequency.setTargetAtTime(1500 + 9000 * thr, at, tc);
+    e.g.gain.setTargetAtTime((.15 + .18 * thr) * (boost ? 1.3 : 1), at, tc * 1.6);
+    return;
+  }
   e.src.playbackRate.setTargetAtTime(rpm / R0, at, p.quick ? tc * .55 : tc);
   e.lp.frequency.setTargetAtTime(p.tone * (.3 + .7 * thr) * (.55 + .45 * rpm / p.red), at, tc);
   e.nf.frequency.setTargetAtTime(700 + rpm * .4, at, tc);
@@ -148,7 +161,7 @@ function stopEngine(e, at = e.a.currentTime) {
 }
 // 달리기 중 엔진
 export function engineOn(type = 'v6') {
-  const a = audio();
+  const a = audio(); prepEngine(type);
   if (engine?.type === type) return;
   const old = engine; engine = buildEngine(a, out, type);
   if (old) { engine.rpm = old.rpm; engine.v = old.v; stopEngine(old); }
@@ -166,6 +179,11 @@ export function engineOff() { if (!engine) return; stopEngine(engine); engine = 
 let revving = null;
 export function rev(type = 'v6', delay = 0, a = audio(), dest = out) {
   if (revving) { stopEngine(revving); revving = null; }
+  const clip = ENG[type]?.sample && ready[ENG[type].sample + '_rev'];
+  if (clip) { // 진짜 녹음한 "부아앙"
+    const s = a.createBufferSource(), g = a.createGain(); s.buffer = clip; g.gain.value = .22; s.connect(g).connect(dest); s.start(a.currentTime + delay);
+    const e = { a, g, nodes: [s] }; if (a === ac) revving = e; return e;
+  }
   const e = buildEngine(a, dest, type), p = e.p, t0 = a.currentTime + delay, up = p.quick ? .13 : .22;
   if (a === ac) revving = e;
   if (p.ev) {
@@ -180,7 +198,8 @@ export function rev(type = 'v6', delay = 0, a = audio(), dest = out) {
   return e;
 }
 
-export const loadClip = name => clips[name] ??= fetch(`voice/${name}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => audio().decodeAudioData(b)).catch(() => { delete clips[name]; return null; });
+export const loadClip = (name, path = `voice/${name}.mp3`) => clips[name] ??= fetch(path).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => audio().decodeAudioData(b)).then(b => ready[name] = b).catch(() => { delete clips[name]; return null; });
+export function prepEngine(type) { const s = ENG[type]?.sample; if (s) for (const k of ['loop', 'rev']) loadClip(`${s}_${k}`, `sound/${s}_${k}.wav`); }
 export async function say(name) { // 말이 끝날 때까지의 초를 돌려준다
   const buf = await loadClip(name); if (!buf) return 0;
   const s = audio().createBufferSource(), g = ac.createGain(); s.buffer = buf; g.gain.value = 1.5; s.connect(g).connect(out); s.start();

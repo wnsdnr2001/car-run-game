@@ -3,7 +3,7 @@
 export const KMH = { n: 100, f: 140, s: 180 }; // 보통, 빠름, 슈퍼카
 export const CLASS_NAME = { n: '🚗 보통', f: '🏎️ 빠름', s: '🚀 슈퍼카' };
 
-// 전체 표. model 이 있는 차만 게임에 나온다. eng: 엔진 소리(없으면 v6, ev 는 전기차)
+// 전체 표. model 이 있는 차만 게임에 나온다. eng: 엔진 소리(없으면 v6, ev 는 전기차, lfa 는 진짜 LFA 녹음)
 export const CARS = [
   { file: 'hyundai', brand: 'HYUNDAI', name: '현대 코나', cls: 'n', price: 0, model: true },
   { file: 'kia', brand: 'KIA', name: '기아 EV6', cls: 'n', price: 50, eng: 'ev' },
@@ -35,7 +35,7 @@ export const CARS = [
   { file: 'mercedes', brand: 'MERCEDES-BENZ', name: '벤츠 G클래스', cls: 'n', price: 1350, model: true, eng: 'v8' },
   { file: 'aventador', brand: 'LAMBORGHINI', name: '람보르기니 아벤타도르', cls: 's', price: 1400, model: true, eng: 'v12' },
   { file: 'porsche', brand: 'PORSCHE', name: '포르쉐 911', cls: 'f', price: 1450, model: true },
-  { file: 'lfa', brand: 'LEXUS', name: '렉서스 LFA', cls: 'f', price: 1500, model: true, eng: 'v10' },
+  { file: 'lfa', brand: 'LEXUS', name: '렉서스 LFA', cls: 'f', price: 1500, model: true, eng: 'lfa' },
   { file: 'ferrari', brand: 'FERRARI', name: '페라리 SF90', cls: 's', price: 1550, eng: 'v8' },
   { file: 'bentley', brand: 'BENTLEY', name: '벤틀리 컨티넨탈 GT', cls: 'f', price: 1600, eng: 'v12' },
   { file: 'rollsroyce', brand: 'ROLLS-ROYCE', name: '롤스로이스 고스트', cls: 'n', price: 1650, model: true, eng: 'v12' },

@@ -1,4 +1,5 @@
 // 게임의 숫자와 규칙은 모두 여기에만 있다. 화면 코드 없음 (node test.mjs 로 점검)
+import { MAPS } from './maps.js';
 
 export const KMH = { n: 100, f: 140, s: 180 }; // 보통, 빠름, 슈퍼카
 export const CLASS_NAME = { n: '🚗 보통', f: '🏎️ 빠름', s: '🚀 슈퍼카' };
@@ -88,7 +89,7 @@ export function pickTransforms(current, owned, n = 3, rnd = Math.random) {
   return out;
 }
 
-export const newSave = () => ({ money: 0, owned: [FIRST], selected: FIRST, engine: 0, tire: 0, bumper: 0, best: 0, sound: true, paint: {}, wheel: {} }); // paint·wheel: 차 파일 → COLORS 번호
+export const newSave = () => ({ money: 0, owned: [FIRST], selected: FIRST, map: 'meadow', engine: 0, tire: 0, bumper: 0, best: 0, sound: true, paint: {}, wheel: {} }); // paint·wheel: 차 파일 → COLORS 번호
 // 저장 값이 깨져 있어도 안전한 값으로 시작한다
 export function cleanSave(text) {
   let s = null;
@@ -98,6 +99,7 @@ export function cleanSave(text) {
   const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max ? v : 0;
   if (Array.isArray(s.owned)) d.owned = [...new Set([FIRST, ...s.owned.filter(f => CARS.some(c => c.file === f))])];
   if (d.owned.includes(s.selected) && carOf(s.selected)) d.selected = s.selected;
+  if (Object.hasOwn(MAPS, s.map)) d.map = s.map;
   for (const k of ['engine', 'tire', 'bumper']) d[k] = int(s[k], 5);
   for (const k of ['paint', 'wheel']) for (const [f, i] of Object.entries(s[k] && typeof s[k] === 'object' ? s[k] : {})) if (carOf(f) && Number.isInteger(i) && i >= 0 && i < COLORS.length) d[k][f] = i;
   d.money = int(s.money, 1e9); d.best = int(s.best, 1e6); d.sound = s.sound !== false;

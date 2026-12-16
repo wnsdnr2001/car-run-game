@@ -44,6 +44,9 @@ export const sfx = {
   tin: () => { for (const f of [392, 620, 931]) tone(f, f * 0.96, 0.4, { type: 'triangle', vol: 0.12 }); noise(0.12, 0.35, { f1: 2500, f2: 500 }); },
   pop: () => { tone(300, 160, 0.1, { type: 'triangle', vol: 0.3 }); },
   big: () => { sfx.boom(); tone(80, 26, 1.3, { vol: 0.9 }); noise(1.5, 0.75, { f1: 3800, f2: 110 }); for (let i = 0; i < 16; i++) noise(0.1, 0.4, { type: 'bandpass', f1: 400 + Math.random() * 900, f2: 280, q: 4, at: 0.1 + Math.random() * 1.6 }); },
+  splash: () => { noise(1.3, .95, { f1: 5200, f2: 260 }); noise(.5, .6, { type: 'bandpass', f1: 900, f2: 260, q: .8, at: .05 }); tone(140, 46, .5, { vol: .6 }); for (let i = 0; i < 9; i++) tone(500 + Math.random() * 700, 1100 + Math.random() * 500, .07, { vol: .05, at: .3 + Math.random() * .8 }); },
+  duck: () => { tone(720, 1250, .09, { type: 'sawtooth', vol: .16 }); tone(1250, 620, .2, { type: 'sawtooth', vol: .16, at: .09 }); tone(1400, 900, .24, { type: 'triangle', vol: .2, at: .05 }); }, // 꽥
+  boing: () => { tone(180, 420, .12, { vol: .5 }); tone(420, 200, .22, { vol: .3, at: .12 }); },
   boost: () => { // 부와아앙: 낮게 깔렸다가 치솟는 엔진 + 바람 + 반짝
     tone(70, 420, 1.3, { type: 'sawtooth', vol: 0.3 }); tone(105, 640, 1.3, { type: 'square', vol: 0.1 }); tone(220, 1500, 0.7, { type: 'sawtooth', vol: 0.13, at: 0.1 });
     noise(1.6, 0.6, { type: 'bandpass', f1: 300, f2: 4200, q: 0.8 }); tone(60, 30, 0.5, { vol: 0.8 });

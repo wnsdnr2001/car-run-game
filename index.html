@@ -6,60 +6,63 @@
 <title>자동차 달리기</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<meta name="theme-color" content="#0a0f1c">
+<meta name="theme-color" content="#2a6fc4">
 <style>
   * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
-  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; background: #0a0f1c; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; background: #2a6fc4; }
   body { font-family: system-ui, "Malgun Gothic", "Noto Sans KR", sans-serif; font-weight: 800; color: #fff; }
   [hidden] { display: none !important; }
   #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   .ui { position: fixed; inset: 0; pointer-events: none; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
   .ui button { pointer-events: auto; font: inherit; border: 0; touch-action: none; }
-  .pill { position: absolute; background: rgba(10,15,28,.55); border-radius: 99px; padding: 7px 15px; font-size: 21px; line-height: 26px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 64px; background: #0a0f1c; }
-  #loading span { animation: roll 1s ease-in-out infinite alternate; } @keyframes roll { from { transform: translateX(-60px); } to { transform: translateX(60px); } }
+  .pill { position: absolute; top: calc(14px + env(safe-area-inset-top)); background: rgba(12,26,52,.55); border: 2px solid rgba(255,255,255,.28); border-radius: 99px; padding: 6px 15px; font-size: 21px; line-height: 26px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 26px; font-size: 30px; background: linear-gradient(#1c5cb4, #7fc0f5); transition: opacity .5s; } #loading.bye { opacity: 0; pointer-events: none; }
+  #loading img { width: 190px; height: 190px; border-radius: 44px; box-shadow: 0 16px 40px rgba(0,20,60,.45); animation: lift 1s ease-in-out infinite alternate; } @keyframes lift { from { transform: translateY(10px) rotate(-3deg); } to { transform: translateY(-14px) rotate(3deg); } }
+  #wipe { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .35s; } #wipe.on { opacity: 1; transition-duration: .16s; }
+  #shade { position: absolute; inset: 0; background: linear-gradient(rgba(8,24,56,.42), transparent 26%, transparent 52%, rgba(8,18,40,.72)); }
 
   /* 차고 */
   #trophy { pointer-events: auto; touch-action: none; }
-  .brand { position: absolute; left: 0; right: 0; top: 124px; text-align: center; font-size: min(38px, 9.6vw); letter-spacing: 3px; text-shadow: 0 3px 10px #000; }
-  #carname { position: absolute; left: 0; right: 0; top: 172px; text-align: center; font-size: 18px; opacity: .92; text-shadow: 0 2px 6px #000; }
-  #lock { position: absolute; left: 50%; top: 45%; font-size: 46px; transform: translate(-50%, -50%); filter: drop-shadow(0 4px 10px #000); }
-  .arrow { position: absolute; top: calc(45% - 37px); width: 74px; height: 74px; border-radius: 50%; background: rgba(255,255,255,.94); color: #1c2541; font-size: 32px !important; box-shadow: 0 5px 0 rgba(0,0,0,.3); }
+  #brand { position: absolute; left: 0; right: 0; top: 74px; text-align: center; font-size: min(38px, 9.6vw); letter-spacing: 3px; text-shadow: 0 2px 0 rgba(0,0,0,.35), 0 4px 18px rgba(0,20,60,.8); }
+  #carname { position: absolute; left: 0; right: 0; top: 122px; text-align: center; font-size: 18px; text-shadow: 0 1px 0 rgba(0,0,0,.4), 0 2px 10px rgba(0,20,60,.9); }
+  #lock { position: absolute; left: 50%; top: 40%; font-size: 46px; transform: translate(-50%, -50%); filter: drop-shadow(0 4px 10px #000); }
+  #maps { position: absolute; left: 0; right: 0; top: 156px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 0 12px; } #maps button { width: 48px; height: 48px; border-radius: 16px; background: rgba(12,26,52,.5); border: 2px solid rgba(255,255,255,.3) !important; font-size: 25px; padding: 0; } #maps .on { background: #fff; border-color: #ffd43b !important; box-shadow: 0 0 0 3px #ffd43b; }
+  .arrow { position: absolute; top: calc(40% - 37px); width: 70px; height: 70px; border-radius: 50%; background: rgba(255,255,255,.92); color: #1c2541; font-size: 30px !important; box-shadow: 0 5px 0 rgba(0,0,0,.28), 0 10px 24px rgba(0,20,60,.35); }
   .arrow:active { transform: translateY(4px); box-shadow: none; }
-  #bottom { position: absolute; left: 14px; right: 14px; bottom: max(22px, env(safe-area-inset-bottom)); }
-  #dots { text-align: center; margin-bottom: 10px; line-height: 0; } #dots i { display: inline-block; width: 10px; height: 10px; margin: 0 3px; border-radius: 50%; background: #495057; } #dots .own { background: #dee2e6; } #dots .can { background: #ffd43b; } #dots .on { outline: 3px solid #fff; outline-offset: 2px; }
+  #bottom { position: absolute; left: 14px; right: 14px; bottom: max(20px, env(safe-area-inset-bottom)); }
+  #dots { text-align: center; margin-bottom: 10px; line-height: 0; } #dots i { display: inline-block; width: 8px; height: 8px; margin: 0 2px; border-radius: 50%; background: rgba(255,255,255,.28); } #dots .own { background: #fff; } #dots .can { background: #ffd43b; } #dots .on { outline: 3px solid #fff; outline-offset: 2px; }
   #ups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
   .cols { display: flex; align-items: center; justify-content: center; gap: 4px; margin-bottom: 8px; } .cols b { font-size: 24px; width: 32px; text-align: center; }
-  .cols button { width: 32px; height: 32px; border-radius: 50%; border: 2px solid rgba(255,255,255,.75) !important; padding: 0; } .cols .on { outline: 4px solid #ffd43b; outline-offset: 1px; transform: scale(1.12); }
-  .up { height: 100px; border-radius: 22px; background: #f1f3f5; color: #1c2541; text-align: center; font-size: 17px !important; box-shadow: 0 6px 0 #adb5bd; padding: 4px 0; }
-  .up b { display: block; font-size: 30px; line-height: 34px; } .up .lv { display: block; letter-spacing: 1px; color: #f08c00; font-size: 14px; } .up .price { display: inline-block; background: #ced4da; border-radius: 99px; padding: 1px 12px; margin-top: 2px; }
+  .cols button { width: 32px; height: 32px; border-radius: 50%; border: 2px solid rgba(255,255,255,.85) !important; padding: 0; } .cols .on { outline: 4px solid #ffd43b; outline-offset: 1px; transform: scale(1.12); }
+  .up { height: 98px; border-radius: 22px; background: rgba(255,255,255,.95); color: #1c2541; text-align: center; font-size: 17px !important; box-shadow: 0 6px 0 #9fb3cf; padding: 4px 0; }
+  .up b { display: block; font-size: 30px; line-height: 34px; } .up .lv { display: block; letter-spacing: 1px; color: #f08c00; font-size: 14px; } .up .price { display: inline-block; background: #d5deea; border-radius: 99px; padding: 1px 12px; margin-top: 2px; }
   .up.can { animation: glow 1s ease-in-out infinite alternate; } .up.can .price { background: #ffd43b; } .up:active { transform: translateY(5px); }
   .up.got b { animation: got .6s; } @keyframes got { 40% { transform: scale(1.7) rotate(16deg); } }
   @keyframes glow { from { box-shadow: 0 6px 0 #e8a800, 0 0 0 3px #ffd43b; } to { box-shadow: 0 6px 0 #e8a800, 0 0 0 5px #ffd43b, 0 0 26px 8px rgba(255,212,59,.85); } }
-  #go, #ok { position: relative; overflow: hidden; width: 100%; height: 104px; border-radius: 30px; font-size: 44px; color: #fff; text-shadow: 0 3px 0 rgba(0,0,0,.25); }
+  #go, #ok { position: relative; overflow: hidden; width: 100%; height: 98px; border-radius: 30px; font-size: 42px; color: #fff; text-shadow: 0 3px 0 rgba(0,0,0,.25); }
   #go span { position: relative; } #go i { position: absolute; left: 0; top: 0; bottom: 0; background: #f08c00; }
-  .go { background: linear-gradient(#69db7c, #2f9e44); box-shadow: 0 8px 0 #1e6b30; animation: breathe 1.1s ease-in-out infinite alternate; } @keyframes breathe { to { transform: scale(1.025); } }
-  #go.buy { background: linear-gradient(#ffe066, #fab005); color: #4a2f00; text-shadow: none; animation: glow .7s ease-in-out infinite alternate; } #go.poor { background: #495057; box-shadow: 0 8px 0 #2b3035; }
+  .go { background: linear-gradient(#69db7c, #2f9e44); box-shadow: 0 8px 0 #1e6b30, 0 16px 34px rgba(0,40,10,.35); animation: breathe 1.1s ease-in-out infinite alternate; } @keyframes breathe { to { transform: scale(1.025); } }
+  #go.buy { background: linear-gradient(#ffe066, #fab005); color: #4a2f00; text-shadow: none; animation: glow .7s ease-in-out infinite alternate; } #go.poor { background: #4c5a70; box-shadow: 0 8px 0 #2c3749; }
   #go.shake { animation: shake .4s; } @keyframes shake { 25% { transform: translateX(-12px); } 50% { transform: translateX(10px); } 75% { transform: translateX(-6px); } }
-  #sound { position: absolute; right: 14px; top: 64px; width: 64px; height: 64px; border-radius: 50%; background: rgba(255,255,255,.12); font-size: 26px; }
+  #sound { position: absolute; left: 50%; margin-left: -23px; top: calc(11px + env(safe-area-inset-top)); width: 46px; height: 46px; border-radius: 50%; background: rgba(12,26,52,.45); font-size: 22px; padding: 0; }
   #ask { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: grid; place-content: center; gap: 18px; text-align: center; font-size: 24px; padding: 24px; pointer-events: auto; } #ask button { height: 72px; border-radius: 20px; font-size: 24px; }
 
   /* 달리기 */
   #barbox { position: absolute; left: 14px; right: 14px; top: calc(14px + env(safe-area-inset-top)); height: 26px; background: rgba(10,15,28,.45); border-radius: 99px; border: 3px solid #fff; overflow: hidden; } #bar { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ffd43b, #51cf66); border-radius: 99px; } #bar.low { background: #ff6b6b; }
   #drive .pill { top: calc(52px + env(safe-area-inset-top)); } #hitbox { top: calc(102px + env(safe-area-inset-top)) !important; left: 14px; } #speedbox { top: auto !important; bottom: 22px; left: 14px; } #speedbox b { font-size: 34px; }
   .zone #barbox, .zone #speedbox { opacity: 0; transition: opacity .3s; }
-  #count { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: 150px; color: #ffe066; -webkit-text-stroke: 5px #e8590c; opacity: 0; } #count.go, #newname.go { background: none; box-shadow: none; } #count.go { animation: count .85s both; } @keyframes count { 0% { transform: scale(2.2); opacity: 0; } 25% { transform: scale(1); opacity: 1; } 75% { opacity: 1; } 100% { transform: scale(.7); opacity: 0; } }
-  .bang { position: absolute; transform: translate(-50%, -50%); font-size: 76px; line-height: 1; color: #ffe066; -webkit-text-stroke: 4px #e03131; paint-order: stroke fill; animation: bang .85s both; white-space: nowrap; } .bang small { display: block; text-align: center; font-size: 34px; -webkit-text-stroke: 0; color: #fff; text-shadow: 0 2px 0 #000, 0 0 8px #000; } .bang.big { font-size: 150px; -webkit-text-stroke-width: 8px; animation-duration: 1.7s; }
+  #count { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font-size: min(150px, 33vw); color: #ffe066; -webkit-text-stroke: 12px #e8590c; paint-order: stroke fill; opacity: 0; } #count.go { background: none; box-shadow: none; animation: count .82s both; } @keyframes count { 0% { transform: scale(2.2); opacity: 0; } 25% { transform: scale(1); opacity: 1; } 75% { opacity: 1; } 100% { transform: scale(.7); opacity: 0; } }
+  .bang { position: absolute; transform: translate(-50%, -50%); font-size: 80px; line-height: 1; color: #ffe066; -webkit-text-stroke: 10px #e03131; paint-order: stroke fill; animation: bang .85s both; white-space: nowrap; } .bang small { display: block; text-align: center; font-size: 34px; -webkit-text-stroke: 6px #222; color: #fff; } .bang.cloud, .bang.splash { color: #fff; -webkit-text-stroke-color: #1c7ed6; } .bang.ring { color: #fff3a8; -webkit-text-stroke-color: #0b7285; } .bang.ufo { font-size: 116px; color: #b2f2bb; -webkit-text-stroke-color: #5f3dc4; } .bang.big, .bang.splash { font-size: min(150px, 30vw); -webkit-text-stroke-width: 14px; animation-duration: 1.7s; }
   @keyframes bang { 0% { scale: .3; rotate: -24deg; opacity: 0; } 18% { scale: 1.25; rotate: -8deg; opacity: 1; } 32% { scale: 1; } 70% { opacity: 1; translate: 0 -16px; } 100% { translate: 0 -70px; opacity: 0; } }
-  #newname { position: absolute; left: 0; right: 0; top: 21%; text-align: center; font-size: min(44px, 11vw); letter-spacing: 2px; opacity: 0; text-shadow: 0 3px 0 #7048e8, 0 0 18px #000; } #newname small { display: block; font-size: 24px; } #newname.go { animation: name 1.9s both; } @keyframes name { 0% { transform: scale(.3); opacity: 0; } 12% { transform: scale(1.15); opacity: 1; } 20% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
-  .zoom { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-size: min(64px, 15vw); font-style: italic; color: #fff; -webkit-text-stroke: 3px #7048e8; paint-order: stroke fill; text-shadow: 0 0 18px #ff8af0; animation: zoom 1.2s both; } @keyframes zoom { 0% { transform: translateX(-70%) skewX(-18deg) scale(.6); opacity: 0; } 20% { transform: translateX(0) skewX(-12deg) scale(1.15); opacity: 1; } 70% { opacity: 1; } 100% { transform: translateX(60%) skewX(-12deg); opacity: 0; } }
+  #newname { position: absolute; left: 0; right: 0; top: 21%; text-align: center; font-size: min(44px, 11vw); letter-spacing: 2px; opacity: 0; text-shadow: 0 3px 0 #7048e8, 0 0 18px #000; } #newname small { display: block; font-size: 24px; } #newname.go { background: none; box-shadow: none; animation: name 1.9s both; } @keyframes name { 0% { transform: scale(.3); opacity: 0; } 12% { transform: scale(1.15); opacity: 1; } 20% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+  .zoom { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font-size: min(64px, 15vw); font-style: italic; color: #fff; -webkit-text-stroke: 9px #7048e8; paint-order: stroke fill; animation: zoom 1.2s both; } @keyframes zoom { 0% { transform: translateX(-70%) skewX(-18deg) scale(.6); opacity: 0; } 20% { transform: translateX(0) skewX(-12deg) scale(1.15); opacity: 1; } 70% { opacity: 1; } 100% { transform: translateX(60%) skewX(-12deg); opacity: 0; } }
   #flash.go.rainbow { background: linear-gradient(90deg, #ff2d2d, #ff922b, #ffe03d, #3ddc5a, #339af0, #b24dff); animation-name: flash2; } @keyframes flash2 { 0% { opacity: .55; } 100% { opacity: 0; } }
   #flash { position: absolute; inset: 0; background: #fff; opacity: 0; } #flash.go { background: #fff; box-shadow: none; animation: flash .5s both; } @keyframes flash { 0% { opacity: .95; } 100% { opacity: 0; } }
 
   /* 결과 */
-  #result { display: grid; place-content: center; background: rgba(10,15,28,.62); }
-  #card { width: min(88vw, 420px); pointer-events: auto; } #record { text-align: center; font-size: 46px; color: #ffe066; animation: bang2 .6s both; } @keyframes bang2 { 0% { transform: scale(0); } 70% { transform: scale(1.2); } }
-  #rows div { display: flex; align-items: center; gap: 12px; height: 62px; margin: 8px 0; padding: 0 18px; border-radius: 18px; background: rgba(255,255,255,.12); font-size: 24px; opacity: 0; } #rows .in { opacity: 1; transition: opacity .2s; } #rows b { font-size: 28px; min-width: 62px; } #rows em { margin-left: auto; font-style: normal; color: #ffe066; }
+  #result { display: grid; place-content: center; background: linear-gradient(rgba(8,24,56,.35), rgba(8,18,40,.72)); }
+  #card { width: min(88vw, 420px); pointer-events: auto; } #record { text-align: center; font-size: 50px; color: #ffe066; -webkit-text-stroke: 8px #17336b; paint-order: stroke fill; animation: bang2 .6s both; } @keyframes bang2 { 0% { transform: scale(0); } 70% { transform: scale(1.2); } }
+  #rows div { display: flex; align-items: center; gap: 12px; height: 62px; margin: 8px 0; padding: 0 18px; border-radius: 18px; background: rgba(12,26,52,.62); border: 2px solid rgba(255,255,255,.2); font-size: 24px; opacity: 0; } #rows .in { opacity: 1; transition: opacity .2s; } #rows b { font-size: 28px; min-width: 46px; } #rows em { margin-left: auto; font-style: normal; color: #ffe066; }
   #sum { text-align: center; font-size: 66px; color: #ffe066; margin: 14px 0 20px; text-shadow: 0 4px 0 rgba(0,0,0,.4); font-variant-numeric: tabular-nums; } #ok:disabled { opacity: 0; }
   .confetti { position: fixed; top: -20px; width: 12px; height: 18px; pointer-events: none; animation: fall 2s linear both; } @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
 </style>
@@ -68,9 +71,10 @@
 <canvas id="view"></canvas>
 
 <div class="ui" id="garage" hidden>
-  <div class="pill" style="left:14px; top:14px">🪙 <span id="money">0</span></div>
-  <div class="pill" id="trophy" style="right:14px; top:14px">🏆 <span id="best">0 m</span></div>
-  <div class="brand" id="brand"></div><div id="carname"></div>
+  <div id="shade"></div>
+  <div class="pill" style="left:14px">🪙 <span id="money">0</span></div>
+  <div class="pill" id="trophy" style="right:14px">🏆 <span id="best">0 m</span></div>
+  <div id="brand"></div><div id="carname"></div><div id="maps"></div>
   <button id="sound" aria-label="소리">🔊</button>
   <div id="lock" hidden>🔒</div>
   <button class="arrow" id="prev" style="left:12px" aria-label="이전 차">◀</button><button class="arrow" id="next" style="right:12px" aria-label="다음 차">▶</button>
@@ -93,7 +97,8 @@
 <div class="ui" id="result" hidden>
   <div id="card"><div id="record" hidden>🏆 최고 기록!</div><div id="rows"></div><div id="sum">🪙 <span id="total">0</span></div><button id="ok" class="go">▶</button></div>
 </div>
-<div id="loading"><span>🏎️</span></div>
+<div id="wipe"></div>
+<div id="loading"><img src="icon-192.png" alt=""><span>자동차 달리기</span></div>
 
 <script type="importmap">{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/addons/", "rapier": "./lib/rapier.mjs" } }</script>
 <script type="module" src="main.js"></script>

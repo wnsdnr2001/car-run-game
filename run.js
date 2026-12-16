@@ -2,58 +2,35 @@
 import * as THREE from 'three';
 import RAPIER from 'rapier';
 import { RUN, topSpeed, recoverTime, pickRow, carPay, KMH, engineOf } from './rules.js';
-import { LANES, canvasTex } from './world.js';
+import { LANES, START, canvasTex } from './world.js';
+import { PILES, SOLID, WALL } from './things.js';
 import { makeCar } from './cars.js';
+import { TIRE } from './fx.js';
 import { sfx, engineSpeed, engineOn } from './sound.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const WOOD = [0xd9a066, 0xb9783c, 0xe8c08a].map(c => new THREE.Color(c)), TIN = [0xe03131, 0x1971c2, 0xced4da].map(c => new THREE.Color(c)), RUBBER = [0xff6b00, 0xffffff].map(c => new THREE.Color(c));
+const C = (h, k = 1) => new THREE.Color(h).multiplyScalar(k), BITS = { wood: [C(0xb58a5a), C(0x8d6a42), C(0xd2aa78)], tin: [C(0xe03131), C(0x1971c2), C(0xced4da)], white: [C(0xffffff), C(0xe01e37)], hay: [C(0xd8b45a), C(0xb98f45)], duck: [C(0xffcc14), C(0xff9a12)], party: [0xff3b5c, 0xffc233, 0x3ddc5a, 0x339af0, 0xb24dff].map(h => C(h)), cone: [C(0xff5a12), C(0xffffff)], rubber: [C(0x1c1e21), C(0x33363a)], snow: [C(0xffffff), C(0xdcecff)], ice: [C(0xb5e4ff, 1.2), C(0xeefaff, 1.2)], rock: [C(0x8f8a84), C(0x5f5b57)] };
+const PINK = C(0xff8af0, 1.4), GOLD = C(0xffe066, 1.4), SIDE = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
+// 물리 크기: h 반높이, r 옆으로 반폭
+const shapeOf = ({ half, ball, lie, round }) => half ? { h: half[1], r: half[0], col: () => RAPIER.ColliderDesc.cuboid(...half) } : ball ? { h: ball, r: ball, col: () => RAPIER.ColliderDesc.ball(ball) } : lie ? { h: lie[0], r: lie[1], col: () => RAPIER.ColliderDesc.cylinder(lie[1], lie[0]).setRotation(SIDE) } : { h: round[1], r: round[0], col: () => RAPIER.ColliderDesc.cylinder(round[1], round[0]) };
 export const initPhysics = () => RAPIER.init();
 
-// 길에 놓이는 물건: 모양, 물리 크기, 무게
-function propKinds() {
-  const crate = canvasTex(256, 256, (x, w) => {
-    x.fillStyle = '#c98f52'; x.fillRect(0, 0, w, w);
-    for (let i = 0; i < 5; i++) { x.fillStyle = ['#d39c60', '#c48a4d', '#cf9658', '#bd8347', '#d7a267'][i]; x.fillRect(0, i * 51.2, w, 49); x.fillStyle = 'rgba(70,35,10,.5)'; x.fillRect(0, i * 51.2 + 48, w, 3); }
-    for (let i = 0; i < 150; i++) { x.fillStyle = `rgba(90,50,20,${Math.random() * .16})`; x.fillRect(Math.random() * w, Math.random() * w, 20 + Math.random() * 70, 1.5); }
-    x.strokeStyle = '#a56d34'; x.lineWidth = 34; x.strokeRect(15, 15, 226, 226); x.beginPath(); x.moveTo(28, 228); x.lineTo(228, 28); x.stroke();
-    x.strokeStyle = 'rgba(60,30,8,.55)'; x.lineWidth = 3; x.strokeRect(32, 32, 192, 192); x.strokeRect(1, 1, 254, 254);
-    x.fillStyle = '#5b3a1a'; for (const a of [16, 240]) for (const b of [16, 240]) { x.beginPath(); x.arc(a, b, 5, 0, 7); x.fill(); }
-  });
-  const drumTex = canvasTex(256, 256, (x, w) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, w); x.fillStyle = 'rgba(0,0,0,.28)'; for (const y of [0, 80, 168, 248]) x.fillRect(0, y, w, 7); x.fillStyle = '#ffd43b'; x.fillRect(0, 104, w, 46); x.fillStyle = '#212529'; for (let i = -1; i < 9; i++) { x.beginPath(); x.moveTo(i * 32, 150); x.lineTo(i * 32 + 16, 150); x.lineTo(i * 32 + 34, 104); x.lineTo(i * 32 + 18, 104); x.fill(); } });
-  const coneTex = canvasTex(32, 128, (x, w, h) => { x.fillStyle = '#ff5a00'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(0, 40, w, 20); x.fillRect(0, 76, w, 14); });
-  const coneGeo = new THREE.LatheGeometry([[.3, 0], [.3, .06], [.2, .07], [.05, .74], [0, .75]].map(p => new THREE.Vector2(...p)), 18).translate(0, -.375, 0);
-  return {
-    crate: { geo: new THREE.BoxGeometry(1.1, 1.1, 1.1), mat: new THREE.MeshStandardMaterial({ map: crate, roughness: .8 }), h: .55, r: .62, col: () => RAPIER.ColliderDesc.cuboid(.55, .55, .55), n: 80, bits: WOOD, snd: 'wood' },
-    drum: { geo: new THREE.CylinderGeometry(.42, .42, 1.15, 20), mat: new THREE.MeshStandardMaterial({ map: drumTex, metalness: .45, roughness: .4 }), h: .575, r: .45, col: () => RAPIER.ColliderDesc.cylinder(.575, .42), n: 30, bits: TIN, snd: 'tin', colors: [0xe03131, 0x1971c2, 0x2f9e44] },
-    cone: { geo: coneGeo, mat: new THREE.MeshStandardMaterial({ map: coneTex, roughness: .6 }), h: .375, r: .32, col: () => RAPIER.ColliderDesc.cone(.375, .28), n: 30, bits: RUBBER, snd: 'pop' },
-  };
-}
-
 export class Run {
-  constructor(world, fx, camera, hud) {
-    Object.assign(this, { world, fx, camera, hud, scene: world.scene, active: false });
+  constructor(world, fx, camera, hud, things) {
+    Object.assign(this, { world, fx, camera, hud, things, scene: world.scene, active: false, speedFx: 0 });
     const s = this.scene;
     this.phys = new RAPIER.World({ x: 0, y: -15, z: 0 });
-    this.phys.createCollider(RAPIER.ColliderDesc.cuboid(400, 1, 9000).setTranslation(0, -1, -8000).setFriction(.8));
-    this.kinds = propKinds(); this.o = new THREE.Object3D();
-    for (const k of Object.values(this.kinds)) {
-      const m = k.mesh = new THREE.InstancedMesh(k.geo, k.mat, k.n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; s.add(m);
-      for (let i = 0; i < k.n; i++) m.setColorAt(i, new THREE.Color(k.colors ? k.colors[i % k.colors.length] : 0xffffff));
-    }
-    // 동전
-    const coinTex = canvasTex(128, 128, (x) => { x.fillStyle = '#ffc61a'; x.fillRect(0, 0, 128, 128); x.strokeStyle = '#fff0a8'; x.lineWidth = 9; x.beginPath(); x.arc(64, 64, 50, 0, 7); x.stroke(); x.fillStyle = '#e08e00'; x.font = '900 78px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('★', 64, 68); });
-    const gold = new THREE.MeshStandardMaterial({ color: 0xffc61a, metalness: .8, roughness: .22, emissive: 0x7a4a00 }), face = new THREE.MeshStandardMaterial({ map: coinTex, metalness: .5, roughness: .25, emissive: 0x6a4200 });
-    this.coinMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.62, .62, .13, 26).rotateX(Math.PI / 2), [gold, face, face], 40); this.coinMesh.frustumCulled = false; this.coinMesh.castShadow = true; s.add(this.coinMesh);
+    this.floor = this.phys.createCollider(RAPIER.ColliderDesc.cuboid(400, 1, 9000).setTranslation(0, -1, -8000).setFriction(.8));
+    this.kinds = Object.fromEntries(Object.entries(SOLID).map(([k, v]) => [k, { pool: things[k], snd: v.snd, bits: BITS[v.bits], ...shapeOf(v) }])); this.o = new THREE.Object3D();
     // ? 상자
     const q = canvasTex(256, 256, (x) => { const g = x.createLinearGradient(0, 0, 256, 256); g.addColorStop(0, '#7048e8'); g.addColorStop(1, '#f03e9e'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); x.strokeStyle = '#ffe066'; x.lineWidth = 20; x.strokeRect(10, 10, 236, 236); x.fillStyle = '#fff'; x.font = '900 190px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', 128, 138); });
     this.boxProto = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.7, 1.7), new THREE.MeshStandardMaterial({ map: q, emissive: 0xffffff, emissiveIntensity: .55, emissiveMap: q, roughness: .25 })); this.boxProto.castShadow = true;
     // 초록 발판
     const pad = canvasTex(256, 512, (x) => { const g = x.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, 'rgba(47,220,90,.75)'); g.addColorStop(1, 'rgba(20,130,60,.35)'); x.fillStyle = g; x.fillRect(0, 0, 256, 512); x.strokeStyle = '#eaffea'; x.lineWidth = 40; for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(40, 190 + i * 140); x.lineTo(128, 100 + i * 140); x.lineTo(216, 190 + i * 140); x.stroke(); } x.strokeStyle = '#8dff9d'; x.lineWidth = 14; x.strokeRect(7, 7, 242, 498); });
-    this.padProto = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 6), new THREE.MeshBasicMaterial({ map: pad, transparent: true, depthWrite: false })); this.padProto.rotation.x = -Math.PI / 2;
+    this.padProto = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 6), new THREE.MeshBasicMaterial({ map: pad, color: new THREE.Color(1.5, 1.5, 1.5), transparent: true, depthWrite: false })); this.padProto.rotation.x = -Math.PI / 2;
     // 쾅 존 바닥 줄무늬와 깃발 문
     const stripe = canvasTex(256, 256, (x) => { x.fillStyle = '#ffd43b'; x.fillRect(0, 0, 256, 256); x.fillStyle = '#e03131'; for (let i = -2; i < 6; i++) { x.beginPath(); x.moveTo(i * 128, 256); x.lineTo(i * 128 + 64, 256); x.lineTo(i * 128 + 192, 0); x.lineTo(i * 128 + 128, 0); x.fill(); } }, { repeat: [3, 3] });
-    const zone = this.zoneArt = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ map: stripe }), floor = new THREE.Mesh(new THREE.PlaneGeometry(10.6, 12), new THREE.MeshStandardMaterial({ map: stripe, roughness: .8 })); floor.rotation.x = -Math.PI / 2; floor.position.set(0, .015, 9); floor.receiveShadow = true;
+    const zone = this.zoneArt = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ map: stripe }), floor = new THREE.Mesh(new THREE.PlaneGeometry(10.6, 12), new THREE.MeshStandardMaterial({ map: stripe, roughness: .8 })); floor.rotation.x = -Math.PI / 2; floor.position.set(0, .03, 9); floor.receiveShadow = true;
     const bang = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 2.4), new THREE.MeshBasicMaterial({ map: canvasTex(1024, 258, (x, w, h) => { x.fillStyle = '#e03131'; x.fillRect(0, 0, w, h); x.strokeStyle = '#ffd43b'; x.lineWidth = 16; x.strokeRect(8, 8, w - 16, h - 16); x.font = '170px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; for (const k of [.18, .5, .82]) x.fillText('💥', w * k, h * .55); }) })); bang.position.set(0, 9.4, 3);
     for (const x of [-5.9, 5.9]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.5, 10.6, .5), mat); p.position.set(x, 5.3, 3); p.castShadow = true; zone.add(p); }
     zone.add(floor, bang); zone.visible = false; s.add(zone);
@@ -61,13 +38,13 @@ export class Run {
 
   // mine: 내 차 파일, others: 변신할 차(미리 불러 둔 makeCar 결과), traffic: 다른 차 파일들
   start({ save, carInfo, car, transforms, traffic }) {
-    this.clear();
+    this.clear(); const cfg = this.cfg = this.world.map.cfg; this.floor.setHalfExtents({ x: cfg.sea ? 7.6 : 400, y: 1, z: 9000 }); this.fx.dustColor.setRGB(...(cfg.dust || [.5, .42, .27])); // 바다에서는 다리 밖으로 떨어진다
     Object.assign(this, {
       save, carInfo, car, transforms: [...transforms], trafficPool: traffic, cls: carInfo.cls, active: true, go: false, phase: 'ready',
-      t: 0, z: 0, x: 0, vx: 0, v: 0, targetX: 0, slow: 0, recover: 0, recoverFrom: 0, boost: 0, launch: 0, shake: 0, roll: 0, yaw: 0, zoneT: 0, spin: 0,
+      t: 0, z: START, x: 0, vx: 0, v: 0, targetX: 0, slow: 0, recover: 0, recoverFrom: 0, boost: 0, launch: 0, shake: 0, roll: 0, yaw: 0, zoneT: 0, spin: 0,
       zoneZ: undefined, dist: 0, coins: 0, cars: 0, propsHit: 0, zoneHit: 0, nextRow: RUN.firstRow, boxes: [...RUN.boxAt], lastLane: 1, sndT: {},
     });
-    car.root.position.set(0, 0, 0); car.root.rotation.set(0, 0, 0); this.scene.add(car.root); this.zoneArt.visible = false; this.fx.trail.clear();
+    car.root.position.set(0, 0, START); car.root.rotation.set(0, 0, 0); this.scene.add(car.root); this.zoneArt.visible = false;
     this.cam(0, true);
   }
   get top() { return topSpeed(this.cls, this.save.engine); }
@@ -78,18 +55,15 @@ export class Run {
     for (const c of this.traffic || []) { if (c.body) this.phys.removeRigidBody(c.body); this.scene.remove(c.car.root); }
     for (const i of this.items || []) if (i.mesh) this.scene.remove(i.mesh);
     if (this.car) this.scene.remove(this.car.root);
-    this.props = []; this.traffic = []; this.items = []; this.active = false;
-    for (const k of Object.values(this.kinds)) { k.free = Array.from({ length: k.n }, (_, i) => i); for (let i = 0; i < k.n; i++) this.hide(k.mesh, i); }
-    this.coinFree = Array.from({ length: 40 }, (_, i) => i); for (let i = 0; i < 40; i++) this.hide(this.coinMesh, i);
+    this.props = []; this.traffic = []; this.items = []; this.active = false; this.zoneArt.visible = false; this.fx.clear(); for (const k of Object.keys(SOLID)) this.things[k].clear(); this.things.coin.clear();
   }
-  hide(mesh, i) { this.o.position.set(0, -50, 0); this.o.scale.setScalar(0); this.o.updateMatrix(); mesh.setMatrixAt(i, this.o.matrix); mesh.instanceMatrix.needsUpdate = true; this.o.scale.setScalar(1); }
   sound(name, gap = .12) { if (!(this.t - (this.sndT[name] ?? -9) < gap)) { this.sndT[name] = this.t; sfx[name](); } }
 
   // ── 놓기 ──
   prop(type, x, y, z, yaw = 0, zone = false) {
-    const k = this.kinds[type], i = k.free.pop(); if (i === undefined || this.props.length > 110) { if (i !== undefined) k.free.push(i); return; }
+    const k = this.kinds[type], i = this.props.length > 110 ? undefined : k.pool.take(type === 'drum' ? pick([0xffffff, 0xff9a8a, 0x9ac8ff]) : undefined); if (i === undefined) return;
     const body = this.phys.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y + k.h, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setAngularDamping(.4));
-    this.phys.createCollider(k.col().setDensity(type === 'cone' ? .4 : 1).setFriction(.6).setRestitution(.22), body); body.sleep();
+    this.phys.createCollider(k.col().setDensity(1).setFriction(.6).setRestitution(.22), body); body.sleep();
     this.props.push({ k, i, body, zone, z0: z, x0: x, y0: y + k.h, born: this.t, kick: -9, hit: false, gone: 0 });
   }
   spawnRow(at) { // at: 만나는 시각
@@ -103,16 +77,13 @@ export class Run {
       const a = lane(), n = Math.random() < .5 ? 2 : 1;
       for (let i = 0; i < n; i++) this.spawnCar(LANES[(a + i * pick([1, 2])) % 3], this.z - (this.top * (1 - RUN.traffic)) * gap - 2 - i * rnd(3, 9));
     } else if (kind === 'coins') {
-      const x = LANES[lane()], n = pick([3, 4]), step = clamp(this.top * .13, 3.4, 9);
-      for (let i = 0; i < n; i++) { const c = this.coinFree.pop(); if (c !== undefined) this.items.push({ type: 'coin', i: c, x, z: z - i * step, born: this.t }); }
+      const x = LANES[lane()], n = pick([3, 4]), step = clamp(this.top * .13, 3.6, 9);
+      for (let i = 0; i < n; i++) { const c = this.things.coin.take(); if (c !== undefined) this.items.push({ type: 'coin', i: c, x, z: z - i * step, born: this.t }); }
     } else if (kind === 'pad') {
-      const m = this.padProto.clone(); m.position.set(LANES[lane()], .03, z); this.scene.add(m); this.items.push({ type: 'pad', mesh: m, born: this.t });
+      const m = this.padProto.clone(); m.position.set(LANES[lane()], .04, z); this.scene.add(m); this.items.push({ type: 'pad', mesh: m, born: this.t });
     } else if (kind === 'props') {
-      const x = LANES[lane()], f = pick(['pyramid', 'drums', 'cones', 'tower']);
-      if (f === 'pyramid') for (const [a, b] of [[-1.13, 0], [0, 0], [1.13, 0], [-.57, 1], [.57, 1], [0, 2]]) this.prop('crate', x + a, b * 1.1, z, rnd(-.07, .07));
-      if (f === 'tower') for (let i = 0; i < 4; i++) this.prop('crate', x, i * 1.1, z, rnd(-.15, .15));
-      if (f === 'drums') for (const [a, b, c] of [[-.9, 0, 0], [0, 0, 0], [.9, 0, 0], [-.45, 1, 0], [.45, 1, 0]]) this.prop('drum', x + a, b * 1.15, z + c);
-      if (f === 'cones') for (let i = 0; i < 6; i++) this.prop('cone', x + (i % 2 ? .6 : -.6), 0, z - i * 1.5);
+      const list = PILES[pick(this.cfg.piles)](), wide = Math.max(...list.map(([k, x]) => Math.abs(x) + this.kinds[k].r)), x = clamp(LANES[lane()], wide - 5.5, 5.5 - wide); // 난간에 안 걸리게
+      for (const [k, dx, y, dz, yaw] of list) this.prop(k, x + dx, y, z + dz, yaw);
     }
   }
   async spawnCar(x, z) {
@@ -120,13 +91,14 @@ export class Run {
     car.root.position.set(x, 0, z); this.scene.add(car.root);
     this.traffic.push({ car, x, z, born: this.t, v: this.top * RUN.traffic, half: car.size.clone().multiplyScalar(.5), body: null, kick: -9 });
   }
-  buildZone() { // 상자 벽 35개 + 앞줄 드럼통 6개
+  buildZone() { // 벽 35개 + 앞줄 6개. 무엇으로 쌓을지는 맵마다 다르다
     const z = this.zoneZ = this.z - this.v * (RUN.time - this.t) - Math.max(this.v, this.top * .8) * 1.5;
     for (const c of this.traffic) if (!c.body && c.z < z + 40) c.dead = true;
     for (const p of this.props) if (p.z0 < z + 14 && !p.hit) p.gone = 99;
     for (const i of this.items) if ((i.mesh ? i.mesh.position.z : i.z) < z + 10) i.dead = true;
-    for (let r = 0; r < 5; r++) for (let c = 0; c < 7; c++) this.prop('crate', (c - 3) * 1.13 + (r % 2 ? .14 : -.14), r * 1.1, z + rnd(-.03, .03), rnd(-.03, .03), true);
-    for (let i = 0; i < 6; i++) this.prop('drum', -3.75 + i * 1.5, 0, z + 1.9, rnd(0, 6), true);
+    const [brick, front] = this.cfg.wall, [w, h] = WALL[brick];
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 7; c++) this.prop(brick, (c - 3) * w + (r % 2 ? .14 : -.14), r * h, z + rnd(-.03, .03), rnd(-.03, .03), true);
+    for (let i = 0; i < 6; i++) this.prop(front, -4.4 + i * 1.76, 0, z + 2.2, rnd(-.4, .4), true);
     this.zoneArt.position.z = z; this.zoneArt.visible = true;
   }
 
@@ -161,18 +133,18 @@ export class Run {
       const t = p.body.translation(), dx = t.x, dy = t.y - .9, d = Math.hypot(dx, dy) || .1, w = k * Math.exp(-d / far); if (w < .22) continue;
       p.kick = this.t; p.body.setLinvel({ x: dx / d * w * 8 + rnd(-1.5, 1.5), y: w * rnd(4, 10), z: -w * rnd(12, 26) }, true); p.body.setAngvel({ x: -w * rnd(2, 9), y: rnd(-5, 5) * w, z: rnd(-6, 6) * w }, true);
     }
-    for (const s of [-2.4, 2.4]) this.fx.crash(s, 2.6, this.zoneZ + .5, this.v * .4, .8, WOOD);
+    for (const s of [-2.4, 2.4]) this.fx.crash(s, 2.6, this.zoneZ + .5, this.v * .4, .8, this.kinds[this.cfg.wall[0]].bits);
   }
   boostNow() { // 부와아앙: 앞이 들리며 튀어 나가고 무지개가 남는다
     this.boost = RUN.boostTime; this.recover = 0; this.launch = 1; this.shake = Math.max(this.shake, .4); this.v = Math.max(this.v, this.top);
-    sfx.boost(); navigator.vibrate?.(90); this.fx.burst(this.x, 1, this.z, this.v); this.hud.boost();
+    sfx.boost(); navigator.vibrate?.(90); this.fx.ring(this.x, 1, this.z, -this.v); this.hud.boost();
   }
   transform() {
     const next = this.transforms.shift(); if (!next) return;
     const { car } = next, old = this.car; car.root.position.copy(old.root.position); car.root.rotation.copy(old.root.rotation);
     this.scene.remove(old.root); this.scene.add(car.root); this.car = car; this.spin = 1;
     if (KMH[next.info.cls] > KMH[this.cls]) this.cls = next.info.cls;
-    this.fx.ring(this.x, 1, this.z, this.v, 0xff8af0); this.fx.ring(this.x, 1, this.z - 1.5, this.v, 0xffe066);
+    this.fx.ring(this.x, 1, this.z - 1.5, -this.v, [PINK, PINK, GOLD, GOLD]);
     sfx.transform(); engineOn(engineOf(next.info)); this.boostNow(); this.hud.transform(next.info);
   }
   screen(x, y, z) { const v = new THREE.Vector3(x, y, z).project(this.camera); return [(v.x * .5 + .5) * innerWidth, (-v.y * .5 + .5) * innerHeight]; }
@@ -182,7 +154,7 @@ export class Run {
     if (!this.active) return;
     const scale = this.slow > 0 ? .3 : 1; this.slow = Math.max(0, this.slow - real); const dt = real * scale;
     if (this.go) this.drive(dt); else this.cam(real);
-    this.objects(dt); this.fx.update(dt); this.world.update(this.x, this.z);
+    this.objects(dt); this.fx.update(dt); this.world.update(this.camera, this.x, this.z, dt);
     engineSpeed(this.go ? this.v * scale ** .3 : 6, this.boost > 0);
   }
   drive(dt) {
@@ -202,9 +174,9 @@ export class Run {
     car.body.rotation.x = (this.recover > 0 ? -.02 * this.recover : 0) + up * .16;
     for (const w of car.wheels) w.rotation.x -= step / .34;
     const boosting = this.boost > 0 && !ending, tail = this.z + car.size.z / 2;
-    if (boosting) { for (const s of [-.5, .5]) for (let i = 0; i < 3; i++) this.fx.flame(this.x + s, .38, tail, this.v); for (let i = 0; i < 2; i++) this.fx.star(this.x, .2, tail, this.v); }
-    this.fx.trail.update(dt, boosting, this.x, tail - .2, car.size.x * .95);
-    if (Math.abs(vx) > 5 && Math.random() < .5) this.fx.dust(this.x + pick([-.8, .8]), this.z + 1.4, this.v);
+    if (boosting) { for (const s of [-.5, .5]) this.fx.flame(this.x + s, .38, tail, 0, 0, -this.v); for (let i = 0; i < 2; i++) this.fx.star(this.x, .2, tail, 0, -this.v); }
+    this.fx.trail.update(dt, boosting, this.x, .26, tail - .2, car.size.x * .95);
+    if (Math.abs(vx) > 5 && Math.random() < .5) this.fx.dust(this.x + pick([-.8, .8]), 0, this.z + 1.4, this.v, .8, TIRE); if (this.cfg.roadDust && this.v > 9 && Math.random() < dt * 34) this.fx.dust(this.x + pick([-.7, .7]), 0, tail, this.v, 1.1);
     // 일정
     if (this.phase === 'run') {
       const lead = clamp(230 / top, 3, 8);
@@ -213,9 +185,9 @@ export class Run {
       if (this.t >= RUN.time) { this.phase = 'zone'; this.boost = 0; this.hud.zone(); }
     } else if (this.phase === 'zone' && this.z - car.size.z / 2 - step < this.zoneZ + 2.6) {
       this.phase = 'crash'; this.zoneT = 0; this.slow = 1.3; this.shake = 1; this.burst(); sfx.big(); navigator.vibrate?.([120, 60, 200]);
-      this.fx.crash(0, 1.4, this.zoneZ + 1, this.v * .5, 1.6, WOOD); this.hud.bang([innerWidth / 2, innerHeight * .34], '', true);
+      this.fx.crash(0, 1.4, this.zoneZ + 1, this.v * .5, 1.6, this.kinds[this.cfg.wall[0]].bits); this.hud.bang([innerWidth / 2, innerHeight * .34], '', 'big');
     } else if (this.phase === 'crash') { this.zoneT += dt; if (this.zoneT > 2.2) { this.phase = 'done'; this.hud.done(); } }
-    this.cam(dt); this.hud.tick(this);
+    this.speedFx += ((boosting ? .85 : ending ? 0 : this.v / 260) - this.speedFx) * Math.min(1, dt * 5); this.cam(dt); this.hud.tick(this);
   }
   objects(dt) {
     const { x, z } = this, hz = this.car.size.z / 2, hx = this.car.size.x / 2 * .88, reach = this.v * dt, power = this.phase === 'crash' ? .25 + this.save.bumper * .22 + this.v / 90 : 0;
@@ -230,6 +202,7 @@ export class Run {
       } else {
         const t = c.body.translation(), r = c.body.rotation(); c.car.root.quaternion.set(r.x, r.y, r.z, r.w);
         this.o.position.set(0, -c.half.y, 0).applyQuaternion(c.car.root.quaternion); p.set(t.x + this.o.position.x, t.y + this.o.position.y, t.z + this.o.position.z);
+        if (this.cfg.sea && t.y < -1 && !c.dead) { c.dead = true; this.fx.splash(t.x, -1.7, t.z, this.v * .5, 1.1); sfx.splash(); this.hud.bang(this.screen(t.x, 1, t.z), '', 'splash'); }
         if (this.t - c.kick > .7 && Math.abs(t.x - x) < 1.9 && t.y < 1.9 && Math.abs(t.z - z) < hz + 1.6) this.hitCar(c);
       }
       if (p.z > z + 14 || c.dead || (c.body && this.t - c.kick > 5)) { c.gone = true; this.scene.remove(c.car.root); if (c.body) this.phys.removeRigidBody(c.body); }
@@ -241,23 +214,23 @@ export class Run {
       const t = p.body.translation(), near = Math.abs(t.x - x) < hx + p.k.r + (p.zone ? power : 0) && t.y < this.car.size.y + p.k.h + (p.zone ? power : 0) && z - hz - reach < t.z + p.k.r && z + hz > t.z - p.k.r;
       if (near && this.t - p.kick > .3 && this.go) this.kickProp(p, this.phase === 'crash' ? rnd(.5, 1) : 1);
       if (!p.hit && this.t - p.born > .2 && (Math.hypot(t.x - p.x0, t.z - p.z0) > .35 || t.y < p.y0 - .35)) { p.hit = true; p.zone ? this.zoneHit++ : this.propsHit++; }
-      if (p.hit) p.gone += dt;
-      if (p.gone > 4.5 || t.z > z + 14) { p.dead = true; this.phys.removeRigidBody(p.body); this.hide(p.k.mesh, p.i); p.k.free.push(p.i); continue; }
-      this.o.position.set(t.x, t.y, t.z); this.o.quaternion.copy(p.body.rotation()); this.o.scale.setScalar(grow(p.born)); this.o.updateMatrix(); p.k.mesh.setMatrixAt(p.i, this.o.matrix); p.k.mesh.instanceMatrix.needsUpdate = true;
+      if (p.hit) p.gone += dt; if (this.cfg.sea && t.y < -1.5 && p.gone < 90) { p.gone = 99; this.fx.splash(t.x, -1.7, t.z, this.v * .4, .5); this.sound('splash', .25); }
+      if (p.gone > 4.5 || t.z > z + 14) { p.dead = true; this.phys.removeRigidBody(p.body); p.k.pool.put(p.i); continue; }
+      p.k.pool.set(p.i, t.x, t.y, t.z, this.o.quaternion.copy(p.body.rotation()), grow(p.born));
     }
-    this.props = this.props.filter(p => !p.dead); this.o.scale.setScalar(1);
+    this.props = this.props.filter(p => !p.dead);
     // 동전, 발판, ? 상자
     for (const i of this.items) {
       const iz = i.mesh ? i.mesh.position.z : i.z, ix = i.mesh ? i.mesh.position.x : i.x, g = grow(i.born);
       const got = this.phase === 'run' && z - hz - reach < iz + (i.type === 'pad' ? 3 : 1) && z + hz > iz - 1 && Math.abs(ix - x) < (i.type === 'box' ? 2.4 : 2);
       if (i.type === 'coin') {
-        if (got) { this.coins++; i.dead = true; this.sound('coin', .05); for (let k = 0; k < 8; k++) this.fx.spark.add(ix, 1, iz, rnd(-4, 4), rnd(0, 5), -this.v + rnd(-3, 3), .35, .4, TIN[2].clone().set(0xffd75e), 1, 0, 8); }
-        this.o.position.set(ix, 1.05, iz); this.o.rotation.set(0, this.t * 3.4 + iz * .12, 0); this.o.scale.setScalar(g); this.o.updateMatrix(); this.coinMesh.setMatrixAt(i.i, this.o.matrix); this.coinMesh.instanceMatrix.needsUpdate = true;
+        if (got) { this.coins++; i.dead = true; this.sound('coin', .05); for (let k = 0; k < 8; k++) this.fx.spark.add(ix, 1, iz, rnd(-4, 4), rnd(0, 5), -this.v + rnd(-3, 3), .35, .4, GOLD, 1, 0, 8); }
+        this.o.rotation.set(0, this.t * 3.4 + iz * .12, 0); this.things.coin.set(i.i, ix, 1.1, iz, this.o.quaternion, g);
       } else if (i.type === 'box') { i.mesh.rotation.set(.18, this.t * 1.9, .1); i.mesh.position.y = 1.5 + Math.sin(this.t * 3) * .16; i.mesh.scale.setScalar(g); if (got) { i.dead = true; this.transform(); } }
       else { i.mesh.scale.setScalar(g); if (got && !i.used) { i.used = true; this.boostNow(); } }
-      if (i.dead || iz > z + 12) { i.dead = true; if (i.mesh) this.scene.remove(i.mesh); else { this.hide(this.coinMesh, i.i); this.coinFree.push(i.i); } }
+      if (i.dead || iz > z + 12) { i.dead = true; if (i.mesh) this.scene.remove(i.mesh); else this.things.coin.put(i.i); }
     }
-    this.items = this.items.filter(i => !i.dead); this.o.rotation.set(0, 0, 0); this.o.scale.setScalar(1);
+    this.items = this.items.filter(i => !i.dead); this.o.rotation.set(0, 0, 0);
   }
   cam(dt, snap) {
     const c = this.camera, zone = this.phase === 'crash' || this.phase === 'done' ? 1 : 0, k = snap ? 1 : Math.min(1, dt * 8);

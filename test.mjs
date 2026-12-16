@@ -1,7 +1,8 @@
 // node test.mjs
 import assert from 'node:assert/strict';
-import { existsSync, statSync, readFileSync } from 'node:fs';
+import { existsSync, statSync, readFileSync, readdirSync } from 'node:fs';
 import * as R from './rules.js';
+import { MAPS } from './maps.js';
 
 // 1. 값은 싼 것부터 오르고 첫 차는 공짜
 for (const t of [R.CARS, R.LIST]) {
@@ -61,10 +62,11 @@ assert.ok(other / mine > rest * 2 / 3 * 0.8, `${other}/${mine}`); // 못 산 차
 // 5. 깨진 저장 값
 for (const bad of [null, '', '{', '[]', '1', '"x"', 'null', '{"money":-5,"owned":"x","engine":99,"selected":"ferrari"}'])
   assert.deepEqual(R.cleanSave(bad), R.newSave(), String(bad));
-const ok = { money: 70, owned: ['hyundai', 'toyota'], selected: 'toyota', engine: 2, tire: 1, bumper: 5, best: 1234, sound: false, paint: { toyota: 4 }, wheel: { hyundai: 0, toyota: 8 } };
+const ok = { money: 70, owned: ['hyundai', 'toyota'], selected: 'toyota', map: 'moon', engine: 2, tire: 1, bumper: 5, best: 1234, sound: false, paint: { toyota: 4 }, wheel: { hyundai: 0, toyota: 8 } };
 assert.deepEqual(R.cleanSave(JSON.stringify(ok)), ok);
 assert.deepEqual(R.cleanSave(JSON.stringify({ ...ok, paint: { toyota: 9, ferrari: 1, jeep: 'x' }, wheel: 3 })), { ...ok, paint: {}, wheel: {} });
 assert.deepEqual(R.cleanSave('{"owned":["jeep"],"selected":"jeep"}').owned, ['hyundai', 'jeep']); // 예전 저장: 지프가 그대로 있다
+for (const map of ['없는 맵', 'toString', 3]) assert.equal(R.cleanSave(JSON.stringify({ ...ok, map })).map, 'meadow');
 assert.equal(R.COLORS.length, 9);
 
 // 6. 사기
@@ -81,8 +83,15 @@ for (const c of R.LIST) {
   }
   assert.ok(credits.includes(`id="${c.file}"`), '출처 없음: ' + c.file);
 }
-// 8. 처음에 저장해 둘 파일이 모두 있다
-for (const f of readFileSync('sw.js', 'utf8').match(/FILES = \[([^\]]*)\]/)[1].match(/'[^']+'/g)) {
-  const p = f.slice(1, -1); if (p !== './') assert.ok(existsSync(p), p);
+// 8. 처음에 저장해 둘 파일이 모두 있고, 화면 코드도 빠짐없이 들어 있다
+const files = eval(readFileSync('sw.js', 'utf8').match(/const FILES = (\[[\s\S]*?\]);/)[1]);
+for (const f of files) if (f !== './') assert.ok(existsSync(f), f);
+for (const f of readdirSync('.').filter(f => f.endsWith('.js') && f !== 'sw.js')) assert.ok(files.includes(f), '저장 목록에 없음: ' + f);
+// 9. 맵마다 그림이 모두 있다
+for (const [id, m] of Object.entries(MAPS)) {
+  for (const f of ['map.json', 'sky.json', 'height.bin', 'sky.webp', 'env.hdr', 'ground.webp', 'mask.webp', 'clouds.webp', ...(m.trees ? ['trees.webp', 'trees.json', 'trees.bin'] : []), ...(m.grass ? ['grass.webp'] : []), ...(m.city ? ['city.bin', 'avenue.webp'] : []), ...(m.earth ? ['earth.webp'] : [])]) assert.ok(existsSync(`assets/${id}/${f}`), `${id}/${f}`);
+  for (const f of ['d', 'n', 'r']) assert.ok(existsSync(`assets/common/${m.road}_${f}.webp`), `${id} 길 ${f}`);
 }
+// 10. 가장 빠른 차가 내내 부스터로 달려도 길(5,840 m)이 남는다
+assert.ok(Math.max(...R.CARS.map(c => R.topSpeed(c.cls, 5))) * R.RUN.boost * R.RUN.time < 5200);
 console.log('모두 통과');

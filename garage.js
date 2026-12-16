@@ -1,35 +1,30 @@
-// 차고: 어두운 방, 빛나는 받침대, 천천히 도는 차
+// 차고: 지금 고른 맵의 길 위. 빛나는 받침대 위에서 차가 천천히 돈다
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { canvasTex } from './world.js';
 import { makeCar, tint } from './cars.js';
 
-export function buildGarage(renderer) {
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100), std = (color, o) => new THREE.MeshStandardMaterial({ color, ...o });
-  scene.background = new THREE.Color(0x0a0f1c); scene.fog = new THREE.Fog(0x0a0f1c, 14, 34);
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.03).texture; scene.environmentIntensity = 0.5;
-  const spot = new THREE.SpotLight(0xfff4e0, 210, 30, 0.55, 0.7); spot.position.set(3.5, 9, 5); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.bias = -0.0005;
-  const rim = new THREE.SpotLight(0x5aa0ff, 160, 30, 0.7, 0.8); rim.position.set(-6, 5, -6);
-  scene.add(spot, spot.target, rim, rim.target, new THREE.HemisphereLight(0x8fb4ff, 0x141a2c, 0.5));
-  const add = (geo, mat, x, y, z, cast) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.receiveShadow = true; m.castShadow = !!cast; scene.add(m); return m; };
-  const tiles = canvasTex(512, 512, (x, w) => { x.fillStyle = '#1b2130'; x.fillRect(0, 0, w, w); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) { x.fillStyle = '#242c3f'; x.fillRect(i * 128, j * 128, 128, 128); } x.strokeStyle = '#0d111b'; x.lineWidth = 3; for (let i = 0; i <= 4; i++) { x.strokeRect(i * 128, -5, 128, 530); x.strokeRect(-5, i * 128, 530, 128); } }, { repeat: [12, 12] });
-  add(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map: tiles, metalness: 0.5, roughness: 0.35 }), 0, -0.3, 0).rotation.x = -Math.PI / 2;
-  add(new THREE.CylinderGeometry(3.35, 3.55, 0.3, 72), std(0x2a3140, { metalness: 0.8, roughness: 0.25 }), 0, -0.15, 0, true);
-  add(new THREE.TorusGeometry(3.4, 0.055, 12, 120), new THREE.MeshBasicMaterial({ color: 0xffd43b }), 0, 0.005, 0).rotation.x = Math.PI / 2;
-  add(new THREE.PlaneGeometry(44, 14), std(0x202a44, { roughness: 0.85 }), 0, 6, -9);
-  for (const [x, c] of [[-5.4, 0x4dabf7], [-2.7, 0xffd43b], [0, 0xff6b6b], [2.7, 0xffd43b], [5.4, 0x4dabf7]]) add(new THREE.BoxGeometry(0.14, 7.5, 0.1), new THREE.MeshBasicMaterial({ color: c, fog: false }), x, 4.4, -8.9); // 벽의 빛줄
+const Z = 725; // 출발하는 곳보다 조금 뒤
+export function buildGarage(scene) {
+  const room = new THREE.Group(); room.position.z = Z; scene.add(room);
+  const add = (geo, mat, y, cast) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.receiveShadow = true; m.castShadow = !!cast; room.add(m); return m; };
+  add(new THREE.CylinderGeometry(3.15, 3.35, .34, 80), new THREE.MeshStandardMaterial({ color: 0x31363f, metalness: .75, roughness: .3 }), .17, true);
+  add(new THREE.CylinderGeometry(2.98, 2.98, .02, 80), new THREE.MeshStandardMaterial({ color: 0x8d949e, metalness: .9, roughness: .22 }), .345);
+  const ring = add(new THREE.TorusGeometry(3.08, .05, 10, 120).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.9, .35), fog: false }), .35);
 
-  let car = null, want = '', hop = 0, angle = 0.65, look = [];
+  let car = null, want = '', hop = 0, angle = 2.5, look = [], t = 0;
   async function show(file, paint, rim) { // 가벼운 모델을 먼저, 자세한 모델이 오면 바꾼다
-    want = file; look = [paint, rim]; let swapped = false;
-    const put = c => { if (want !== file) return; if (car) scene.remove(car.root); car = c; tint(c, ...look); car.root.rotation.y = angle; scene.add(car.root); if (!swapped) { hop = 1; swapped = true; } };
+    want = file; look = [paint, rim]; let swapped = false, done = false;
+    const put = c => { if (want !== file) return; if (car) room.remove(car.root); car = c; tint(c, ...look); room.add(car.root); if (!swapped) { hop = 1; swapped = true; } };
     const best = makeCar(file), quick = makeCar(file, { lo: true });
-    let done = false; quick.then(c => { if (!done) put(c); }).catch(() => {});
+    quick.then(c => { if (!done) put(c); }).catch(() => {});
     const c = await best; done = true; put(c);
   }
   return {
-    scene, camera, show, hop() { hop = 1; }, paint(p, r) { look = [p, r]; if (car) tint(car, p, r); },
-    resize(w, h) { const a = w / h; camera.aspect = a; camera.fov = a < 0.75 ? 40 : 34; const d = Math.max(1, 0.5 / a); camera.position.set(0, 2.7 * d, 13.6 * d); camera.lookAt(0, -0.7, 0); camera.updateProjectionMatrix(); }, // 아래쪽 단추들 위로 차가 보이게
-    update(dt) { angle += dt * 0.5; hop = Math.max(0, hop - dt * 2.4); if (car) { car.root.rotation.y = angle; car.root.position.y = Math.abs(Math.sin(hop * Math.PI)) * 0.5; } },
+    show, at: room.position, hop() { hop = 1; }, paint(p, r) { look = [p, r]; if (car) tint(car, p, r); }, visible(on) { room.visible = on; },
+    update(dt, camera) {
+      t += dt; angle += dt * .45; hop = Math.max(0, hop - dt * 2.4); ring.material.color.setRGB(3, 1.9, .35).multiplyScalar(.8 + Math.sin(t * 3) * .25);
+      if (car) { car.root.rotation.y = angle; car.root.position.y = .36 + Math.abs(Math.sin(hop * Math.PI)) * .5; }
+      const a = camera.aspect, d = Math.max(1, .56 / a), s = Math.sin(t * .18) * .5; // 세로 화면: 아래 단추들 위로 차와 길이 보이게
+      camera.fov = a < .75 ? 48 : 38; camera.position.set(s * 2.6, 1.75 * d, Z + 11.4 * d); camera.lookAt(s * .3, a < .75 ? -.35 : .4, Z); camera.updateProjectionMatrix();
+    },
   };
 }
